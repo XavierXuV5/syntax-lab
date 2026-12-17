@@ -1,0 +1,138 @@
+/* ==========================================================================
+   Isometric & Syntax SVG Stage Animations
+   ========================================================================== */
+.iso-base polygon {
+  transition: fill 0.28s ease, stroke 0.28s ease;
+}
+
+.iso-actor,
+.iso-puck {
+  will-change: transform, opacity;
+}
+
+.iso-block {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.iso-block.is-entering {
+  animation: blockDropIn 0.44s var(--ease-spring) both;
+}
+
+.iso-card {
+  transition: transform 0.4s var(--ease-spring), opacity 0.28s ease;
+}
+
+.iso-card.is-entering {
+  animation: cardFloatIn 0.42s var(--ease-spring) both;
+}
+
+.iso-card rect,
+.iso-card text {
+  transition: fill 0.24s ease, stroke 0.24s ease;
+}
+
+@keyframes blockDropIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cardFloatIn {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.iso-pad polygon,
+.iso-pad text {
+  transition: fill 0.28s ease, stroke 0.28s ease, opacity 0.2s ease;
+}
+
+.iso-label-tag {
+  animation: tagPop 0.34s var(--ease-spring) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.iso-tree-branch {
+  animation: cardFloatIn 0.42s var(--ease-spring) both;
+}
+
+.iso-timeline-pulse {
+  animation: timelinePulse 2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes timelinePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 0.4;
+  }
+}
+
+@keyframes tagPop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.iso-text-main {
+  font-family: var(--font-en);
+  font-weight: 800;
+  fill: var(--iso-ink);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.iso-text-sub {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  fill: var(--ink-3);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.iso-text-white {
+  font-family: var(--font-en);
+  font-weight: 800;
+  fill: #ffffff;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iso-block.is-entering,
+  .iso-card.is-entering,
+  .iso-label-tag,
+  .iso-tree-branch,
+  .iso-timeline-pulse {
+    animation: none !important;
+  }
+
+  .iso-card,
+  .iso-pad polygon,
+  .iso-pad text,
+  .iso-base polygon {
+    transition: none !important;
+  }
+}
