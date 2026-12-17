@@ -9,6 +9,7 @@ import { ALL_LESSONS, CHAPTERS, findLesson, getSample } from './data/curriculum'
 import { chapterTitle, lessonTitle, localizeLesson } from './data/englishLessons';
 import { getTenseCell } from './data/tenses';
 import { UI_STRINGS } from './i18n';
+import { playStage } from './engine/stageMotion';
 import { renderStageSvg } from './engine/stageRenderer';
 import { renderFinderResults } from './components/modals';
 import {
@@ -428,6 +429,13 @@ function mountShell(): void {
             <div class="stage-svg-wrap">
               <svg class="stage-svg" id="stageSvg" preserveAspectRatio="xMidYMid meet"></svg>
             </div>
+            <div class="stage-guide" id="stageGuide">
+              <button class="stage-toggle" type="button" aria-controls="stageSvg"></button>
+              <span></span>
+              <button type="button" data-phase="1">1</button>
+              <button type="button" data-phase="2">2</button>
+              <button type="button" data-phase="3">3</button>
+            </div>
           </div>
 
           <div class="card steps">
@@ -665,20 +673,7 @@ function renderSidebar(): void {
   document.getElementById('progressNum')!.textContent = `${doneCount} / ${total}`;
 }
 
-function renderStageOnly(opts: { animate?: boolean; replay?: boolean } = {}): void {
-  const lesson = localizeLesson(findLesson(state.lessonSlug).lesson, state.lang);
-  const step = lesson.steps[state.stepIndex];
-  const sample = getSample(state.sampleId);
-  const stageState = step.buildStage(sample);
-
-  document.getElementById('stageBadgeText')!.textContent = stageState.badge;
-  const svgEl = document.getElementById('stageSvg') as unknown as SVGSVGElement;
-  renderStageSvg(svgEl, stageState, {
-    animate: opts.animate ?? true,
-    replay: opts.replay ?? false,
-    contextKey: `${lesson.slug}:${sample.id}`,
-  });
-}
+let stopStage: (() => void) | undefined;
 
 function renderLesson(): void {
   const t = UI_STRINGS[state.lang];
@@ -709,7 +704,13 @@ function renderLesson(): void {
     })
     .join('');
 
-  renderStageOnly({ animate: true, replay: false });
+  stopStage?.();
+  const formula = step.buildFormula(sample);
+  const stage = step.buildStage(sample);
+  document.getElementById('stageBadgeText')!.textContent = stage.badge;
+  const svg = document.querySelector<SVGSVGElement>('#stageSvg')!;
+  const motion = renderStageSvg(svg, stage, lesson.slug, sample.baseSentence, formula);
+  stopStage = playStage(motion, stage, state.lang, lesson.slug);
 
   // Bottom step rail
   document.getElementById('stepsCounter')!.textContent = t.stepCounter(state.stepIndex + 1, lesson.steps.length);
@@ -784,7 +785,7 @@ function renderLesson(): void {
 
   // Formula & breakdown
   document.getElementById('formulaCode')!.innerHTML = renderFormulaHtml(
-    step.buildFormula(sample),
+    formula,
     step.activeLines
   );
 
@@ -897,6 +898,10 @@ function renderActiveView(): void {
     state.activePage !== 'practice' && state.activePage !== 'chart' && state.activePage !== 'challenge'
   );
 
+  if (state.activePage !== 'learn') {
+    stopStage?.();
+    stopStage = undefined;
+  }
   updateTopbarAndI18n();
   renderSidebar();
 
@@ -1174,11 +1179,6 @@ document.addEventListener('click', (e) => {
     state.sampleId = sampleBtn.dataset.selectSample!;
     renderLesson();
     aiDrawer.syncContext();
-    return;
-  }
-
-  if (target.closest('#stageReplayBtn')) {
-    renderStageOnly({ animate: true, replay: true });
     return;
   }
 

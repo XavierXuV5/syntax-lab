@@ -1,33 +1,8 @@
-import type { StageSlot, StageState } from '../types';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-export interface StageRenderOptions {
-  animate?: boolean;
-  replay?: boolean;
-  contextKey?: string;
-}
-
-function el<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string | number> = {},
-  text?: string
-): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    node.setAttribute(k, String(v));
-  }
-  if (text !== undefined) {
-    node.textContent = text;
-  }
-  return node;
-}
-
-function setAttrs(node: Element, attrs: Record<string, string | number>): void {
-  for (const [k, v] of Object.entries(attrs)) {
-    node.setAttribute(k, String(v));
-  }
-}
+import type { FormulaLine, StageSlot, StageState } from '../types';
+import { el, setAttrs } from './svg';
+import { progress, smooth, StageMotion } from './stageMotion';
+import { phraseOffset } from './stageCues';
+import { renderSentencePair } from './sentencePair';
 
 /**
  * Isometric projection helper:
@@ -52,24 +27,6 @@ function estimateTextPillWidth(text: string, minWidth = 58, padding = 22, cjkUni
     width += ch.charCodeAt(0) > 127 ? cjkUnit : cjkUnit * 0.62;
   }
   return Math.max(minWidth, Math.round(width + padding));
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-}
-
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
-}
-
-function easeOutBack(t: number): number {
-  const c1 = 1.45;
-  const c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-}
-
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
 }
 
 function buildSharedDefs(): SVGDefsElement {
@@ -255,54 +212,6 @@ function drawIsoCube(opts: {
   return g;
 }
 
-function animateStrokeReveal(pathEl: SVGPathElement, delayMs: number, durMs: number, animate: boolean): void {
-  if (!animate || typeof pathEl.getTotalLength !== 'function') return;
-  const len = Math.max(40, Math.ceil(pathEl.getTotalLength()));
-  const originalDash = pathEl.getAttribute('stroke-dasharray');
-  if (!originalDash) {
-    pathEl.setAttribute('stroke-dasharray', String(len));
-    pathEl.setAttribute('stroke-dashoffset', String(len));
-    pathEl.style.transition = `stroke-dashoffset ${durMs}ms var(--ease-out) ${delayMs}ms`;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        pathEl.setAttribute('stroke-dashoffset', '0');
-      });
-    });
-  } else {
-    pathEl.style.opacity = '0';
-    pathEl.style.strokeDashoffset = String(len);
-    pathEl.style.transition = `opacity 180ms ease ${delayMs}ms, stroke-dashoffset ${durMs}ms var(--ease-out) ${delayMs}ms`;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        pathEl.style.opacity = '1';
-        pathEl.style.strokeDashoffset = '0';
-      });
-    });
-  }
-}
-
-/* ==========================================================================
-   Persistent Scene Director State
-   ========================================================================== */
-interface StripActor {
-  id: string;
-  el: SVGGElement;
-  u: number;
-  startU: number;
-  targetU: number;
-  lift: number;
-  startLift: number;
-  targetLift: number;
-  opacity: number;
-  startOpacity: number;
-  targetOpacity: number;
-  hopAmp: number;
-  delayMs: number;
-  durMs: number;
-  leaving: boolean;
-  sig: string;
-}
-
 interface ViewBoxRect {
   x: number;
   y: number;
@@ -310,52 +219,12 @@ interface ViewBoxRect {
   h: number;
 }
 
-interface SceneController {
-  mode: StageState['mode'] | null;
-  contextKey: string;
-  rafId: number | null;
-  viewBox: ViewBoxRect;
-  stripLayerBase?: SVGGElement;
-  stripLayerSlots?: SVGGElement;
-  stripLayerActors?: SVGGElement;
-  stripLayerFx?: SVGGElement;
-  stripLength: number;
-  stripActors: Map<string, StripActor>;
-  cards?: SVGGElement[];
-  footerEl?: SVGTextElement | null;
-}
-
-const SCENES = new WeakMap<SVGSVGElement, SceneController>();
-
-function cancelSceneRaf(scene: SceneController): void {
-  if (scene.rafId !== null) {
-    cancelAnimationFrame(scene.rafId);
-    scene.rafId = null;
-  }
-}
-
-function getOrCreateScene(svg: SVGSVGElement): SceneController {
-  let scene = SCENES.get(svg);
-  if (!scene) {
-    scene = {
-      mode: null,
-      contextKey: '',
-      rafId: null,
-      viewBox: { x: 0, y: 0, w: 500, h: 300 },
-      stripLength: 320,
-      stripActors: new Map(),
-    };
-    SCENES.set(svg, scene);
-  }
-  return scene;
-}
-
 function setSvgViewBox(svg: SVGSVGElement, vb: ViewBoxRect): void {
   svg.setAttribute('viewBox', `${Math.round(vb.x)} ${Math.round(vb.y)} ${Math.round(vb.w)} ${Math.round(vb.h)}`);
 }
 
 /* ==========================================================================
-   Mode 1: Persistent Keyed Isometric Word-Order Strip
+   Mode 1: Keyed Isometric Word-Order Strip
    ========================================================================== */
 const STRIP_ORIGIN_X = 140;
 const STRIP_ORIGIN_Y = 185;
@@ -448,7 +317,7 @@ function buildStripSlotActorEl(slot: StageSlot, slotIdx: number): SVGGElement {
     const anchorX = edgePt[0];
     const anchorY = edgePt[1] + STRIP_DEPTH + 2;
     const pinY = anchorY + 36;
-    const pinG = el('g', { class: 'iso-label-tag' });
+    const pinG = el('g');
     pinG.appendChild(
       el('line', {
         x1: anchorX,
@@ -464,11 +333,11 @@ function buildStripSlotActorEl(slot: StageSlot, slotIdx: number): SVGGElement {
     const pillW = estimateTextPillWidth(slot.pin, 60, 20, 12);
     const pillFill =
       slot.highlight === 'coral'
-        ? 'var(--coral)'
+        ? 'var(--coral-ink)'
         : slot.highlight === 'teal'
-        ? 'var(--teal)'
+        ? 'var(--teal-ink)'
         : slot.highlight === 'amber'
-        ? 'var(--amber)'
+        ? 'var(--amber-ink)'
         : 'var(--ink)';
     pinG.appendChild(
       el('rect', {
@@ -486,7 +355,7 @@ function buildStripSlotActorEl(slot: StageSlot, slotIdx: number): SVGGElement {
         {
           x: anchorX,
           y: pinY,
-          fill: '#ffffff',
+          fill: 'var(--paper)',
           'font-size': 12,
           'font-weight': 700,
           'text-anchor': 'middle',
@@ -501,58 +370,28 @@ function buildStripSlotActorEl(slot: StageSlot, slotIdx: number): SVGGElement {
   return g;
 }
 
-function applyStripActorTransform(actor: StripActor, u: number, lift: number, opacity: number): void {
-  actor.u = u;
-  actor.lift = lift;
-  actor.opacity = opacity;
-  const dx = Math.round(u * 0.866 * 10) / 10;
-  const dy = Math.round((u * 0.5 - lift) * 10) / 10;
-  actor.el.setAttribute('transform', `translate(${dx}, ${dy})`);
-  actor.el.style.opacity = String(Math.max(0, Math.min(1, opacity)));
-}
-
 function renderStripMode(
-  svg: SVGSVGElement,
-  scene: SceneController,
-  state: StageState,
-  animate: boolean,
-  isSameModeAndContext: boolean
+  svg: SVGSVGElement, state: StageState, motion: StageMotion, source: string
 ): void {
-  const slots: StageSlot[] = state.slots ?? [];
+  const slots = state.slots ?? [];
   const count = Math.max(slots.length, 2);
   const targetStripLength = count * STRIP_SLOT_U + STRIP_PAD_U * 2;
+  const baseG = el('g', { class: 'iso-base' });
+  baseG.appendChild(
+    el('polygon', { fill: 'var(--iso-strip-front)', stroke: 'var(--iso-stroke)', 'stroke-width': 2, 'stroke-linejoin': 'round' })
+  );
+  baseG.appendChild(
+    el('polygon', { fill: 'url(#coralHatch)', stroke: 'var(--iso-stroke)', 'stroke-width': 2, 'stroke-linejoin': 'round' })
+  );
+  baseG.appendChild(
+    el('polygon', { fill: 'var(--iso-top)', stroke: 'var(--iso-stroke)', 'stroke-width': 2, 'stroke-linejoin': 'round' })
+  );
+  updateStripDeckGeometry(baseG, targetStripLength);
+  const slotsLayer = el('g', { 'data-layer': 'strip-slots' });
+  const actorsLayer = el('g', { 'data-layer': 'strip-actors' });
+  const fxLayer = el('g', { 'data-layer': 'strip-fx' });
+  svg.append(baseG, slotsLayer, actorsLayer, fxLayer);
 
-  if (!isSameModeAndContext || !scene.stripLayerBase) {
-    svg.replaceChildren();
-    svg.appendChild(buildSharedDefs());
-    scene.stripActors.clear();
-
-    const baseG = el('g', { class: 'iso-base' });
-    baseG.appendChild(
-      el('polygon', { fill: 'var(--iso-strip-front)', stroke: 'var(--iso-stroke)', 'stroke-width': 2, 'stroke-linejoin': 'round' })
-    );
-    baseG.appendChild(
-      el('polygon', { fill: 'url(#coralHatch)', stroke: 'var(--iso-stroke)', 'stroke-width': 2, 'stroke-linejoin': 'round' })
-    );
-    baseG.appendChild(
-      el('polygon', { fill: 'var(--iso-top)', stroke: 'var(--iso-stroke)', 'stroke-width': 2, 'stroke-linejoin': 'round' })
-    );
-    scene.stripLength = targetStripLength;
-    updateStripDeckGeometry(baseG, targetStripLength);
-
-    scene.stripLayerBase = baseG;
-    scene.stripLayerSlots = el('g', { 'data-layer': 'strip-slots' });
-    scene.stripLayerActors = el('g', { 'data-layer': 'strip-actors' });
-    scene.stripLayerFx = el('g', { 'data-layer': 'strip-fx' });
-
-    svg.appendChild(scene.stripLayerBase);
-    svg.appendChild(scene.stripLayerSlots);
-    svg.appendChild(scene.stripLayerActors);
-    svg.appendChild(scene.stripLayerFx);
-  }
-
-  const slotsLayer = scene.stripLayerSlots!;
-  slotsLayer.replaceChildren();
   const sv = 11;
   const sdu = STRIP_SLOT_U - 14;
   const sdv = STRIP_WIDTH - 22;
@@ -602,8 +441,7 @@ function renderStripMode(
     maxY = Math.max(maxY, pinY + 20);
   });
 
-  const fxLayer = scene.stripLayerFx!;
-  fxLayer.replaceChildren();
+  motion.reveal(fxLayer, 0.34, 0.4);
   if (state.arrow && slotTopCenters[state.arrow.from] && slotTopCenters[state.arrow.to]) {
     const [x1, y1] = slotTopCenters[state.arrow.from];
     const [x2, y2] = slotTopCenters[state.arrow.to];
@@ -620,7 +458,7 @@ function renderStripMode(
       'marker-end': 'url(#arrowCoral)',
     });
     fxLayer.appendChild(arrowPath);
-    animateStrokeReveal(arrowPath, 200, 380, animate);
+    motion.trace(arrowPath, 0.37, 0.64);
 
     if (state.arrow.label) {
       const labelW = estimateTextPillWidth(state.arrow.label, 84, 24, 12);
@@ -628,10 +466,8 @@ function renderStripMode(
       minX = Math.min(minX, midX - labelW / 2 - 10);
       maxX = Math.max(maxX, midX + labelW / 2 + 10);
       minY = Math.min(minY, pillY - 22);
-      const badgeG = el('g', {
-        class: animate ? 'iso-label-tag' : '',
-        style: animate ? 'animation-delay: 280ms' : '',
-      });
+      const badgeG = el('g');
+      motion.reveal(badgeG, 0.72, 0.87, 0, 10);
       badgeG.appendChild(
         el('rect', {
           x: midX - labelW / 2,
@@ -663,157 +499,67 @@ function renderStripMode(
     }
   }
 
-  const actorsLayer = scene.stripLayerActors!;
-  const seenIds = new Set<string>();
+  // When a sentence is reordered, lift matching words from the original
+  // sentence. Newly formed auxiliaries enter separately at their own slots.
+  const origin = el('text', {
+    x: (minX + maxX) / 2, y: minY - 8, 'font-size': 17, 'font-weight': 700,
+    'text-anchor': 'middle', fill: 'var(--ink)', class: 'en',
+  }, source);
+  if (source) {
+    svg.append(origin);
+    fitText(origin, maxX - minX - 24);
+    minY -= 34;
+  }
+  setSvgViewBox(svg, { x: minX, y: minY, w: maxX - minX, h: maxY - minY });
 
   slots.forEach((slot, idx) => {
-    const actorId = slot.id ?? `slot-${idx}`;
-    seenIds.add(actorId);
-    const targetU = STRIP_PAD_U + idx * STRIP_SLOT_U + 7;
-    const sig = `${slot.label}|${slot.value ?? ''}|${slot.highlight ?? ''}|${Boolean(slot.raised)}|${slot.pin ?? ''}`;
-    const existing = scene.stripActors.get(actorId);
+    const actor = buildStripSlotActorEl(slot, idx);
+    const u = STRIP_PAD_U + idx * STRIP_SLOT_U + 7;
+    actor.setAttribute('transform', 'translate(' + u * 0.866 + ' ' + u * 0.5 + ')');
+    actorsLayer.append(actor);
+    const block = actor.children[1] as SVGElement;
+    if (!block || !slot.value) return;
+    const word = block.querySelector('text') ?? block;
+    fitText(word as SVGTextElement, slot.raised ? 91 : 85);
+    const from = state.arrow?.from === idx;
+    const to = state.arrow?.to === idx;
+    const pin = actor.children[2] as SVGElement;
+    if (pin) motion.reveal(pin, 0.74, 0.88, 0, -12);
 
-    if (existing && !existing.leaving) {
-      const changed = existing.sig !== sig;
-      if (changed) {
-        const freshEl = buildStripSlotActorEl(slot, idx);
-        existing.el.replaceWith(freshEl);
-        existing.el = freshEl;
-        existing.sig = sig;
-      }
-      existing.startU = existing.u;
-      existing.targetU = targetU;
-      existing.startLift = existing.lift;
-      existing.targetLift = 0;
-      existing.startOpacity = existing.opacity;
-      existing.targetOpacity = 1;
-      existing.hopAmp = changed || Math.abs(existing.u - targetU) > 4 ? 16 : 0;
-      existing.delayMs = 0;
-      existing.durMs = 420;
-      applyStripActorTransform(existing, existing.startU, existing.startLift, existing.startOpacity);
+    const offset = phraseOffset(source, slot.value);
+    if (offset >= 0) {
+      const start = origin.getStartPositionOfChar(offset);
+      const end = origin.getEndPositionOfChar(offset + slot.value.length - 1);
+      const line = el('rect', { x: start.x, y: start.y + 4, height: 2.5, rx: 1,
+        fill: idx === 0 ? 'var(--coral)' : 'var(--teal)' });
+      svg.append(line);
+      motion.add(t => {
+        line.setAttribute('width', String((end.x - start.x) * smooth(progress(t, 0.02, 0.23))));
+      });
+      const [x, y] = slotTopCenters[idx];
+      const travel = (start.x + end.x) / 2 - x;
+      const rise = start.y - 5 - y;
+      motion.add(t => {
+        const p = smooth(progress(t, 0.32 + idx * 0.025, 0.61 + idx * 0.025));
+        const scale = 0.2 + 0.8 * p;
+        const cx = x - u * 0.866;
+        const cy = y - u * 0.5;
+        const dx = travel * (1 - p) + cx * (1 - scale);
+        const dy = rise * (1 - p) + cy * (1 - scale) - 12 * Math.sin(p * Math.PI);
+        block.setAttribute('transform', 'translate(' + dx + ' ' + dy + ') scale(' + scale + ')');
+        block.style.opacity = String(Math.min(1, p * 4));
+      });
     } else {
-      if (existing) {
-        existing.el.remove();
-        scene.stripActors.delete(actorId);
-      }
-      const groupEl = buildStripSlotActorEl(slot, idx);
-      actorsLayer.appendChild(groupEl);
-      const actor: StripActor = {
-        id: actorId,
-        el: groupEl,
-        u: targetU,
-        startU: isSameModeAndContext ? targetU + 14 : targetU,
-        targetU,
-        lift: animate ? 28 : 0,
-        startLift: animate ? 28 : 0,
-        targetLift: 0,
-        opacity: animate ? 0 : 1,
-        startOpacity: animate ? 0 : 1,
-        targetOpacity: 1,
-        hopAmp: 0,
-        delayMs: isSameModeAndContext ? 40 : idx * 55,
-        durMs: 420,
-        leaving: false,
-        sig,
-      };
-      scene.stripActors.set(actorId, actor);
-      applyStripActorTransform(actor, actor.startU, actor.startLift, actor.startOpacity);
+      const start = source ? 0.48 + idx * 0.04 : from ? 0.06 : to ? 0.52 : 0.1 + idx * 0.1;
+      motion.reveal(block, start, start + 0.17, -18, -36);
     }
   });
+}
 
-  for (const [id, actor] of scene.stripActors.entries()) {
-    if (!seenIds.has(id)) {
-      actor.leaving = true;
-      actor.startU = actor.u;
-      actor.targetU = actor.u;
-      actor.startLift = actor.lift;
-      actor.targetLift = 20;
-      actor.startOpacity = actor.opacity;
-      actor.targetOpacity = 0;
-      actor.hopAmp = 0;
-      actor.delayMs = 0;
-      actor.durMs = 240;
-    }
+function fitText(text: SVGTextElement, width: number): void {
+  if (text.getComputedTextLength() > width) {
+    setAttrs(text, { textLength: width, lengthAdjust: 'spacingAndGlyphs' });
   }
-
-  const targetVb: ViewBoxRect = {
-    x: minX,
-    y: minY,
-    w: maxX - minX,
-    h: maxY - minY,
-  };
-
-  if (!animate) {
-    updateStripDeckGeometry(scene.stripLayerBase!, targetStripLength);
-    scene.stripLength = targetStripLength;
-    scene.viewBox = targetVb;
-    setSvgViewBox(svg, targetVb);
-    for (const [id, actor] of scene.stripActors.entries()) {
-      if (actor.leaving) {
-        actor.el.remove();
-        scene.stripActors.delete(id);
-      } else {
-        applyStripActorTransform(actor, actor.targetU, actor.targetLift, 1);
-      }
-    }
-    return;
-  }
-
-  const startStripLen = scene.stripLength;
-  const startVb = { ...scene.viewBox };
-  const startTime = performance.now();
-  const maxDur = 460;
-
-  const tick = (now: number) => {
-    const elapsed = now - startTime;
-    const deckT = easeOutCubic(Math.min(1, elapsed / 380));
-    const curLen = lerp(startStripLen, targetStripLength, deckT);
-    scene.stripLength = curLen;
-    updateStripDeckGeometry(scene.stripLayerBase!, curLen);
-
-    if (isSameModeAndContext) {
-      scene.viewBox = {
-        x: lerp(startVb.x, targetVb.x, deckT),
-        y: lerp(startVb.y, targetVb.y, deckT),
-        w: lerp(startVb.w, targetVb.w, deckT),
-        h: lerp(startVb.h, targetVb.h, deckT),
-      };
-    } else {
-      scene.viewBox = targetVb;
-    }
-    setSvgViewBox(svg, scene.viewBox);
-
-    let allDone = elapsed >= 380;
-    for (const [id, actor] of scene.stripActors.entries()) {
-      const localElapsed = Math.max(0, elapsed - actor.delayMs);
-      const rawT = Math.min(1, localElapsed / actor.durMs);
-      if (rawT < 1) allDone = false;
-
-      const moveT = actor.leaving ? easeOutCubic(rawT) : easeOutBack(rawT);
-      const curU = lerp(actor.startU, actor.targetU, easeOutCubic(rawT));
-      const baseLift = lerp(actor.startLift, actor.targetLift, moveT);
-      const hop = actor.hopAmp > 0 ? Math.sin(Math.PI * rawT) * actor.hopAmp : 0;
-      const curOp = lerp(actor.startOpacity, actor.targetOpacity, easeOutCubic(rawT));
-      applyStripActorTransform(actor, curU, baseLift + hop, curOp);
-
-      if (actor.leaving && rawT >= 1) {
-        actor.el.remove();
-        scene.stripActors.delete(id);
-      }
-    }
-
-    if (!allDone && elapsed < maxDur + 260) {
-      scene.rafId = requestAnimationFrame(tick);
-    } else {
-      scene.rafId = null;
-      scene.viewBox = targetVb;
-      setSvgViewBox(svg, targetVb);
-      updateStripDeckGeometry(scene.stripLayerBase!, targetStripLength);
-      scene.stripLength = targetStripLength;
-    }
-  };
-
-  scene.rafId = requestAnimationFrame(tick);
 }
 
 /* ==========================================================================
@@ -821,20 +567,15 @@ function renderStripMode(
    ========================================================================== */
 function renderTimelineMode(
   svg: SVGSVGElement,
-  scene: SceneController,
   state: StageState,
-  animate: boolean
+  motion: StageMotion
 ): void {
   const tl = state.timeline;
   if (!tl) return;
 
-  svg.replaceChildren();
-  svg.appendChild(buildSharedDefs());
-
   const viewW = 700;
   const viewH = 310;
   const vb: ViewBoxRect = { x: 0, y: 0, w: viewW, h: viewH };
-  scene.viewBox = vb;
   setSvgViewBox(svg, vb);
 
   const axisY = 148;
@@ -848,7 +589,7 @@ function renderTimelineMode(
   // Top auxiliary formula pill
   if (tl.auxFormula) {
     const fw = estimateTextPillWidth(tl.auxFormula, 120, 32, 11);
-    const pillG = el('g', { class: animate ? 'iso-label-tag' : '' });
+    const pillG = el('g');
     pillG.appendChild(
       el('rect', {
         x: viewW / 2 - fw / 2,
@@ -878,6 +619,7 @@ function renderTimelineMode(
       )
     );
     svg.appendChild(pillG);
+    motion.reveal(pillG, 0.58, 0.72, 0, -14);
   }
 
   // Isometric pedestal rail behind timeline
@@ -968,7 +710,7 @@ function renderTimelineMode(
         'stroke-linecap': 'round',
       });
       svg.appendChild(wavePath);
-      animateStrokeReveal(wavePath, 100, 480, animate);
+      motion.trace(wavePath, 0.32, 0.68);
     } else if (tl.style === 'bridge') {
       const midX = (x1 + x2) / 2;
       const ctrlY = axisY - 68;
@@ -980,7 +722,7 @@ function renderTimelineMode(
         'marker-end': 'url(#arrowAccent)',
       });
       svg.appendChild(bridgePath);
-      animateStrokeReveal(bridgePath, 100, 480, animate);
+      motion.trace(bridgePath, 0.32, 0.68);
     } else if (tl.style === 'future-anchor') {
       const barPath = el('path', {
         d: `M ${x1} ${axisY - 24} L ${x2} ${axisY - 24}`,
@@ -990,7 +732,7 @@ function renderTimelineMode(
         'stroke-linecap': 'round',
       });
       svg.appendChild(barPath);
-      animateStrokeReveal(barPath, 100, 420, animate);
+      motion.trace(barPath, 0.32, 0.68);
       svg.appendChild(
         el('line', {
           x1: x2,
@@ -1019,28 +761,21 @@ function renderTimelineMode(
 
   // Focus point marker
   const fx = pointToX(tl.focusPoint);
-  svg.appendChild(
-    el('circle', {
-      cx: fx,
-      cy: axisY,
-      r: 14,
-      fill: 'var(--coral-100)',
-      class: animate ? 'iso-timeline-pulse' : '',
-    })
-  );
-  svg.appendChild(
-    el('circle', {
-      cx: fx,
-      cy: axisY,
-      r: 7.5,
-      fill: 'var(--coral)',
-      stroke: '#ffffff',
-      'stroke-width': 2.2,
-    })
-  );
+  const halo = el('circle', { cx: fx, cy: axisY, r: 14, fill: 'var(--coral-100)' });
+  const focus = el('circle', { cy: axisY, r: 7.5, fill: 'var(--coral)', stroke: '#ffffff', 'stroke-width': 2.2 });
+  svg.append(halo, focus);
+  motion.add(t => {
+    // The dot is the lesson's focus, which need not be the end of a range.
+    const p = smooth(progress(t, 0.3, 0.61));
+    focus.setAttribute('cx', String(tl.range ? fx : pointToX(0) + p * (fx - pointToX(0))));
+    focus.style.opacity = String(tl.range ? progress(t, 0.6, 0.7) : progress(t, 0.12, 0.24));
+    const pulse = progress(t, 0.61, 0.85);
+    halo.style.opacity = String(pulse * 0.75);
+    halo.setAttribute('r', String(14 + 10 * Math.sin(Math.PI * pulse)));
+  });
 
   const lblW = estimateTextPillWidth(tl.label, 86, 24, 12);
-  const lblG = el('g', { class: animate ? 'iso-label-tag' : '', style: animate ? 'animation-delay: 160ms' : '' });
+  const lblG = el('g');
   lblG.appendChild(
     el('rect', {
       x: fx - lblW / 2,
@@ -1057,7 +792,7 @@ function renderTimelineMode(
       {
         x: fx,
         y: axisY - 39,
-        fill: '#ffffff',
+        fill: 'var(--paper)',
         'font-size': 12,
         'font-weight': 700,
         'text-anchor': 'middle',
@@ -1067,11 +802,15 @@ function renderTimelineMode(
     )
   );
   svg.appendChild(lblG);
+  motion.reveal(lblG, 0.57, 0.72, 0, -14);
 
   // Result sentence card at bottom
-  const resW = estimateTextPillWidth(tl.result, 240, 44, 11.5);
+  const resW = Math.max(
+    estimateTextPillWidth(tl.result, 300, 46, 14),
+    estimateTextPillWidth(tl.note ?? '', 0, 32, 13)
+  );
   const clampedW = Math.min(640, resW);
-  const cardG = el('g', { class: animate ? 'iso-card is-entering' : 'iso-card' });
+  const cardG = el('g');
   cardG.appendChild(
     el('rect', {
       x: viewW / 2 - clampedW / 2 + 4,
@@ -1130,17 +869,31 @@ function renderTimelineMode(
     );
   }
   svg.appendChild(cardG);
+  for (const text of cardG.querySelectorAll('text')) fitText(text, clampedW - 24);
+  motion.reveal(cardG, 0.73, 0.91, 0, -28);
 }
 
 /* ==========================================================================
-   Mode 3: Persistent 2-4 Card Classification Pedestals
+   Mode 3: 2-4 Card Classification Pedestals
    ========================================================================== */
+function moveCard(
+  motion: StageMotion, card: SVGGElement, active: boolean, index: number,
+  form: SVGTextElement, detail: SVGTextElement
+): void {
+  const delay = index * 0.034;
+  motion.reveal(form, 0.33 + delay, 0.5 + delay, -26, 0);
+  motion.reveal(detail, 0.71, 0.86, 0, 12);
+  motion.add(t => {
+    const p = smooth(progress(t, 0.16, 0.36));
+    card.setAttribute('transform', 'translate(0 ' + (active ? -7 : 4) * p + ')');
+    card.style.opacity = String(active ? 1 : 1 - 0.32 * p);
+  });
+}
+
 function renderClassifyMode(
   svg: SVGSVGElement,
-  scene: SceneController,
   state: StageState,
-  animate: boolean,
-  isSameModeAndContext: boolean
+  motion: StageMotion
 ): void {
   const cData = state.classify;
   if (!cData) return;
@@ -1153,63 +906,16 @@ function renderClassifyMode(
   const totalW = cardW * count + gap * (count - 1);
   const startX = (viewW - totalW) / 2;
   const baseY = 42;
-  function fitText(node: SVGElement, width: number): void {
-    const text = node as SVGTextElement;
-    text.removeAttribute('textLength');
-    if (text.getComputedTextLength() > width) {
-      setAttrs(text, { textLength: width, lengthAdjust: 'spacingAndGlyphs' });
-    }
-  }
   function fitCard(card: SVGGElement): void {
     for (const text of card.querySelectorAll('text')) fitText(text, cardW - 36);
   }
 
   const vb: ViewBoxRect = { x: 0, y: 12, w: viewW, h: cData.footer ? 304 : 268 };
-  scene.viewBox = vb;
   setSvgViewBox(svg, vb);
-
-  if (isSameModeAndContext && scene.cards && scene.cards.length === cData.cards.length) {
-    cData.cards.forEach((card, i) => {
-      const g = scene.cards![i];
-      const dy = card.active ? -10 : 6;
-      g.setAttribute('transform', `translate(0, ${dy})`);
-      g.style.opacity = String(card.active ? 1 : 0.45);
-      const [shadowRect, mainRect, pillRect, pillText, exText, rdText, footRect, footText] = Array.from(
-        g.children
-      ) as SVGElement[];
-      setAttrs(shadowRect, { fill: card.active ? 'url(#coralHatch)' : 'var(--paper-sunk-strong)' });
-      setAttrs(mainRect, {
-        stroke: card.active ? 'var(--coral)' : 'var(--iso-stroke)',
-        'stroke-width': card.active ? 2.2 : 1.6,
-      });
-      setAttrs(pillRect, { fill: card.active ? 'var(--coral-100)' : 'var(--paper-sunk)' });
-      setAttrs(pillText, { fill: card.active ? 'var(--coral-ink)' : 'var(--ink-2)' });
-      pillText.textContent = card.title;
-      exText.textContent = card.example;
-      rdText.textContent = card.reading;
-      setAttrs(footRect, { fill: card.active ? 'var(--ink)' : 'var(--paper-sunk)' });
-      setAttrs(footText, { fill: card.active ? 'var(--paper)' : 'var(--ink-2)' });
-      footText.textContent = card.rule;
-      fitCard(g);
-    });
-    if (scene.footerEl && cData.footer) {
-      scene.footerEl.textContent = cData.footer;
-    }
-    return;
-  }
-
-  svg.replaceChildren();
-  svg.appendChild(buildSharedDefs());
-  scene.cards = [];
 
   cData.cards.forEach((card, i) => {
     const x = startX + i * (cardW + gap);
-    const dy = card.active ? -10 : 6;
-    const g = el('g', {
-      class: animate ? 'iso-card is-entering' : 'iso-card',
-      transform: `translate(0, ${dy})`,
-      style: `${animate ? `animation-delay: ${i * 70}ms;` : ''} opacity: ${card.active ? 1 : 0.45}`,
-    });
+    const g = el('g', { class: 'iso-card' });
 
     g.appendChild(
       el('rect', {
@@ -1266,7 +972,7 @@ function renderClassifyMode(
         'text',
         {
           x: x + cardW / 2,
-          y: baseY + (cData.sentenceParts ? 116 : 86),
+          y: baseY + 86,
           fill: 'var(--ink)',
           'font-size': exFont,
           'font-weight': 800,
@@ -1282,7 +988,7 @@ function renderClassifyMode(
         'text',
         {
           x: x + cardW / 2,
-          y: baseY + (cData.sentenceParts ? 78 : 120),
+          y: baseY + 120,
           fill: 'var(--ink-3)',
           'font-size': count === 4 ? 11.5 : 12.8,
           'font-weight': 600,
@@ -1319,10 +1025,12 @@ function renderClassifyMode(
 
     svg.appendChild(g);
     fitCard(g);
-    scene.cards!.push(g);
+    const [, example, reading, rule] = g.querySelectorAll('text');
+    moveCard(motion, g, card.active, i, example, rule);
+    motion.reveal(reading, 0.49, 0.66, 0, -10);
+    motion.reveal(rule.previousElementSibling as SVGElement, 0.71, 0.86, 0, 12);
   });
 
-  scene.footerEl = null;
   if (cData.footer) {
     const fEl = el(
       'text',
@@ -1337,19 +1045,18 @@ function renderClassifyMode(
       cData.footer
     );
     svg.appendChild(fEl);
-    scene.footerEl = fEl;
+    fitText(fEl, viewW - 28);
+    motion.reveal(fEl, 0.84, 0.98, 0, 8);
   }
 }
 
 /* ==========================================================================
-   Mode 4: Persistent 2x2 Isometric Rule Matrix
+   Mode 4: 2x2 Isometric Rule Matrix
    ========================================================================== */
 function renderMatrixMode(
   svg: SVGSVGElement,
-  scene: SceneController,
   state: StageState,
-  animate: boolean,
-  isSameModeAndContext: boolean
+  motion: StageMotion
 ): void {
   const m = state.matrix;
   if (!m) return;
@@ -1364,36 +1071,7 @@ function renderMatrixMode(
   const rows = Math.max(1, Math.ceil(m.tiles.length / 2));
 
   const vb: ViewBoxRect = { x: 0, y: 8, w: viewW, h: Math.max(220, 68 + rows * (h + gapY)) };
-  scene.viewBox = vb;
   setSvgViewBox(svg, vb);
-
-  if (isSameModeAndContext && scene.cards && scene.cards.length === m.tiles.length) {
-    m.tiles.forEach((tile, idx) => {
-      const g = scene.cards![idx];
-      const dy = tile.active ? -4 : 0;
-      g.setAttribute('transform', `translate(0, ${dy})`);
-      g.style.opacity = String(tile.active ? 1 : 0.56);
-      const children = Array.from(g.children) as SVGElement[];
-      const shadowRect = children[0];
-      const mainRect = children[1];
-      setAttrs(shadowRect, { fill: tile.active ? 'url(#coralHatch)' : 'var(--paper-sunk-strong)' });
-      setAttrs(mainRect, {
-        stroke: tile.active ? 'var(--coral)' : 'var(--iso-stroke)',
-        'stroke-width': tile.active ? 2.2 : 1.5,
-      });
-      const targetIdx = tile.tag ? 5 : 3;
-      if (tile.tag) {
-        setAttrs(children[3], { fill: tile.active ? 'var(--coral-100)' : 'var(--paper-sunk)' });
-        setAttrs(children[4], { fill: tile.active ? 'var(--coral-ink)' : 'var(--ink-3)' });
-      }
-      setAttrs(children[targetIdx], { fill: tile.active ? 'var(--coral)' : 'var(--ink-2)' });
-    });
-    return;
-  }
-
-  svg.replaceChildren();
-  svg.appendChild(buildSharedDefs());
-  scene.cards = [];
 
   svg.appendChild(
     el(
@@ -1415,13 +1093,7 @@ function renderMatrixMode(
     const row = Math.floor(idx / 2);
     const x = startX + col * (w + gapX);
     const y = startY + row * (h + gapY);
-    const dy = tile.active ? -4 : 0;
-
-    const g = el('g', {
-      class: animate ? 'iso-card is-entering' : 'iso-card',
-      transform: `translate(0, ${dy})`,
-      style: `${animate ? `animation-delay: ${idx * 65}ms;` : ''} opacity: ${tile.active ? 1 : 0.56}`,
-    });
+    const g = el('g', { class: 'iso-card' });
 
     g.appendChild(
       el('rect', {
@@ -1524,7 +1196,10 @@ function renderMatrixMode(
     );
 
     svg.appendChild(g);
-    scene.cards!.push(g);
+    const [example, target] = Array.from(g.querySelectorAll('text')).reverse();
+    fitText(example, w - 28);
+    fitText(target, w - 28);
+    moveCard(motion, g, tile.active, idx, target, example);
   });
 }
 
@@ -1533,15 +1208,11 @@ function renderMatrixMode(
    ========================================================================== */
 function renderTreeMode(
   svg: SVGSVGElement,
-  scene: SceneController,
   state: StageState,
-  animate: boolean
+  motion: StageMotion
 ): void {
   const tree = state.tree;
   if (!tree) return;
-
-  svg.replaceChildren();
-  svg.appendChild(buildSharedDefs());
 
   const mainCount = Math.max(1, tree.mainClause.length);
   const subCount = Math.max(1, tree.subClause.tokens.length);
@@ -1556,7 +1227,6 @@ function renderTreeMode(
   const viewH = 330;
 
   const vb: ViewBoxRect = { x: 0, y: 0, w: viewW, h: viewH };
-  scene.viewBox = vb;
   setSvgViewBox(svg, vb);
 
   const mainStartX = (viewW - mainTotalW) / 2;
@@ -1583,13 +1253,13 @@ function renderTreeMode(
     'marker-end': 'url(#arrowAccent)',
   });
   svg.appendChild(bridgePath);
-  animateStrokeReveal(bridgePath, 160, 400, animate);
+  motion.trace(bridgePath, 0.33, 0.58);
 
   if (tree.connector) {
     const midX = (attachCenterX + subBottomX) / 2;
     const midY = (mainY + subBottomY) / 2;
     const cw = estimateTextPillWidth(tree.connector, 68, 22, 11);
-    const connG = el('g', { class: animate ? 'iso-label-tag' : '', style: animate ? 'animation-delay: 240ms' : '' });
+    const connG = el('g');
     connG.appendChild(
       el('rect', {
         x: midX - cw / 2,
@@ -1597,7 +1267,7 @@ function renderTreeMode(
         width: cw,
         height: 26,
         rx: 999,
-        fill: accentVar,
+        fill: accentInk,
       })
     );
     connG.appendChild(
@@ -1606,7 +1276,7 @@ function renderTreeMode(
         {
           x: midX,
           y: midY,
-          fill: '#ffffff',
+          fill: 'var(--paper)',
           'font-size': 12.5,
           'font-weight': 800,
           'text-anchor': 'middle',
@@ -1617,10 +1287,11 @@ function renderTreeMode(
       )
     );
     svg.appendChild(connG);
+    motion.reveal(connG, 0.49, 0.63, 0, 16);
   }
 
   // Elevated dashed sub-clause container
-  const subG = el('g', { class: animate ? 'iso-tree-branch' : '' });
+  const subG = el('g');
   subG.appendChild(
     el('rect', {
       x: subBoxX,
@@ -1665,6 +1336,8 @@ function renderTreeMode(
     )
   );
 
+  svg.appendChild(subG);
+  motion.reveal(subG, 0.55, 0.7, 0, 28);
   tree.subClause.tokens.forEach((tok, idx) => {
     const tx = subBoxX + 14 + idx * (subBlockW + subGap);
     const ty = subBoxY + 28;
@@ -1706,33 +1379,26 @@ function renderTreeMode(
         tok.role
       )
     );
-    subG.appendChild(
-      el(
-        'text',
-        {
-          x: tx + subBlockW / 2,
-          y: ty + 31,
-          fill: 'var(--ink)',
-          'font-size': tok.text.length > 11 ? 11.5 : 13.5,
-          'font-weight': 800,
-          'text-anchor': 'middle',
-          class: 'en',
-        },
-        tok.text
-      )
-    );
+    const token = el('text', {
+      x: tx + subBlockW / 2,
+      y: ty + 31,
+      fill: 'var(--ink)',
+      'font-size': tok.text.length > 11 ? 11.5 : 13.5,
+      'font-weight': 800,
+      'text-anchor': 'middle',
+      class: 'en',
+    }, tok.text);
+    subG.appendChild(token);
+    const start = 0.66 + idx * 0.18 / subCount;
+    fitText(token, subBlockW - 10);
+    motion.reveal(token, start, start + 0.12, -12);
   });
-
-  svg.appendChild(subG);
 
   // Main clause foundation blocks at bottom
   tree.mainClause.forEach((mc, idx) => {
     const mx = mainStartX + idx * (blockW + gap);
     const isHit = mc.active || idx === attachIdx;
-    const g = el('g', {
-      class: animate ? 'iso-block is-entering' : 'iso-block',
-      style: animate ? `animation-delay: ${idx * 55}ms` : '',
-    });
+    const g = el('g', { class: 'iso-block' });
 
     g.appendChild(
       el('rect', {
@@ -1788,6 +1454,9 @@ function renderTreeMode(
       )
     );
     svg.appendChild(g);
+    for (const text of g.querySelectorAll('text')) fitText(text, blockW - 10);
+    const start = idx * 0.16 / mainCount;
+    motion.reveal(g, start, start + 0.14, 0, -22);
   });
 
   // Main Trunk Label at bottom
@@ -1807,32 +1476,28 @@ function renderTreeMode(
   );
 }
 
-export function renderStageSvg(svg: SVGSVGElement, state: StageState, opts: StageRenderOptions = {}): void {
-  const scene = getOrCreateScene(svg);
-  cancelSceneRaf(scene);
-
-  const animate = (opts.animate ?? true) && !prefersReducedMotion();
-  const replay = Boolean(opts.replay) && animate;
-  const ctxKey = opts.contextKey ?? '';
-  const isSameModeAndContext = !replay && scene.mode === state.mode && (!ctxKey || scene.contextKey === ctxKey);
-
+export function renderStageSvg(
+  svg: SVGSVGElement, state: StageState, slug: string, source: string, formula: FormulaLine[]
+): StageMotion {
+  const motion = new StageMotion();
+  svg.replaceChildren(buildSharedDefs());
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', state.badge);
-
   if (state.mode === 'strip') {
-    renderStripMode(svg, scene, state, animate, isSameModeAndContext);
+    const reorder = ['passive-voice', 'inversion-rules', 'subjunctive-mixed-inv'].includes(slug);
+    renderStripMode(svg, state, motion, reorder ? source : '');
   } else if (state.mode === 'timeline') {
-    renderTimelineMode(svg, scene, state, animate);
+    renderTimelineMode(svg, state, motion);
+  } else if (state.classify?.sentenceParts) {
+    renderSentencePair(svg, state, motion, slug, formula);
   } else if (state.mode === 'classify') {
-    renderClassifyMode(svg, scene, state, animate, isSameModeAndContext);
+    renderClassifyMode(svg, state, motion);
   } else if (state.mode === 'tree') {
-    renderTreeMode(svg, scene, state, animate);
+    renderTreeMode(svg, state, motion);
   } else {
-    renderMatrixMode(svg, scene, state, animate, isSameModeAndContext);
+    renderMatrixMode(svg, state, motion);
   }
-
-  scene.mode = state.mode;
-  scene.contextKey = ctxKey;
+  return motion;
 }
 
 export function buildStageGridMarkup(): string {
