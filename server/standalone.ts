@@ -1,4 +1,5 @@
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { serveAiRequest } from './ai/nodeAdapter';
+import { createServer, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { handleAiChat, handleAiConfig } from './ai/handler';
@@ -50,52 +51,6 @@ async function loadEnvFileIfPresent(filename: string): Promise<void> {
   }
 }
 
-function readNodeBody(req: IncomingMessage): Promise<Uint8Array | undefined> {
-  if (req.method === 'GET' || req.method === 'HEAD') {
-    return Promise.resolve(undefined);
-  }
-  return new Promise((resolveBody, rejectBody) => {
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    req.on('data', (chunk) => {
-      chunks.push(chunk);
-      total += chunk.byteLength;
-    });
-    req.on('end', () => {
-      const merged = new Uint8Array(total);
-      let offset = 0;
-      for (const c of chunks) {
-        merged.set(c, offset);
-        offset += c.byteLength;
-      }
-      resolveBody(merged);
-    });
-    req.on('error', () => rejectBody(new Error('Failed to read request body')));
-  });
-}
-
-async function sendWebResponse(res: ServerResponse, webRes: Response): Promise<void> {
-  res.statusCode = webRes.status;
-  webRes.headers.forEach((value, key) => {
-    res.setHeader(key, value);
-  });
-
-  if (!webRes.body) {
-    res.end();
-    return;
-  }
-
-  const reader = webRes.body.getReader();
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value && !res.writableEnded) {
-      res.write(value);
-    }
-  }
-  if (!res.writableEnded) res.end();
-}
-
 function resolveStaticCandidate(distRoot: string, pathname: string): string | null {
   try {
     const decoded = decodeURIComponent(pathname);
@@ -136,7 +91,7 @@ async function start(): Promise<void> {
   await loadEnvFileIfPresent('.env');
 
   const distRoot = resolve(process.cwd(), process.env.DIST_DIR || 'dist');
-  const port = Number.parseInt(process.env.PORT || '3000', 10) || 3000;
+  const port = Number.parseInt(process.env.PORT || '3000', 10);
   const host = process.env.HOST || '0.0.0.0';
 
   const server = createServer((req, res) => {
@@ -153,29 +108,8 @@ async function start(): Promise<void> {
       }
 
       if (pathname === '/api/ai/config' || pathname === '/api/ai/chat') {
-        const abortController = new AbortController();
-        req.on('close', () => abortController.abort());
-
-        const headers = new Headers();
-        for (const [k, v] of Object.entries(req.headers)) {
-          if (typeof v === 'string') headers.set(k, v);
-          else if (Array.isArray(v)) headers.set(k, v.join(', '));
-        }
-
-        const bodyBytes = await readNodeBody(req);
-        const webReq = new Request(parsed.toString(), {
-          method: req.method || 'GET',
-          headers,
-          body: bodyBytes ? (bodyBytes as unknown as BodyInit) : undefined,
-          signal: abortController.signal,
-        });
-
-        const webRes =
-          pathname === '/api/ai/config'
-            ? await handleAiConfig(webReq, process.env)
-            : await handleAiChat(webReq, process.env);
-
-        await sendWebResponse(res, webRes);
+        const handler = pathname === '/api/ai/config' ? handleAiConfig : handleAiChat;
+        await serveAiRequest(req, res, (request) => handler(request, process.env));
         return;
       }
 
@@ -207,7 +141,9 @@ async function start(): Promise<void> {
   });
 
   server.listen(port, host, () => {
-    console.log(`Syntax Lab standalone server listening on http://${host}:${port}`);
+    const address = server.address();
+    const actualPort = address && typeof address === 'object' ? address.port : port;
+    console.log(`Syntax Lab standalone server listening on http://${host}:${actualPort}`);
   });
 }
 

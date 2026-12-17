@@ -1153,6 +1153,16 @@ function renderClassifyMode(
   const totalW = cardW * count + gap * (count - 1);
   const startX = (viewW - totalW) / 2;
   const baseY = 42;
+  function fitText(node: SVGElement, width: number): void {
+    const text = node as SVGTextElement;
+    text.removeAttribute('textLength');
+    if (text.getComputedTextLength() > width) {
+      setAttrs(text, { textLength: width, lengthAdjust: 'spacingAndGlyphs' });
+    }
+  }
+  function fitCard(card: SVGGElement): void {
+    for (const text of card.querySelectorAll('text')) fitText(text, cardW - 36);
+  }
 
   const vb: ViewBoxRect = { x: 0, y: 12, w: viewW, h: cData.footer ? 304 : 268 };
   scene.viewBox = vb;
@@ -1180,6 +1190,7 @@ function renderClassifyMode(
       setAttrs(footRect, { fill: card.active ? 'var(--ink)' : 'var(--paper-sunk)' });
       setAttrs(footText, { fill: card.active ? 'var(--paper)' : 'var(--ink-2)' });
       footText.textContent = card.rule;
+      fitCard(g);
     });
     if (scene.footerEl && cData.footer) {
       scene.footerEl.textContent = cData.footer;
@@ -1255,7 +1266,7 @@ function renderClassifyMode(
         'text',
         {
           x: x + cardW / 2,
-          y: baseY + 86,
+          y: baseY + (cData.sentenceParts ? 116 : 86),
           fill: 'var(--ink)',
           'font-size': exFont,
           'font-weight': 800,
@@ -1271,7 +1282,7 @@ function renderClassifyMode(
         'text',
         {
           x: x + cardW / 2,
-          y: baseY + 120,
+          y: baseY + (cData.sentenceParts ? 78 : 120),
           fill: 'var(--ink-3)',
           'font-size': count === 4 ? 11.5 : 12.8,
           'font-weight': 600,
@@ -1307,6 +1318,7 @@ function renderClassifyMode(
     );
 
     svg.appendChild(g);
+    fitCard(g);
     scene.cards!.push(g);
   });
 

@@ -60,6 +60,7 @@ export interface StageState {
   arrow?: { from: number; to: number; label?: string };
   timeline?: TimelineStageData;
   classify?: {
+    sentenceParts?: boolean;
     cards: Array<{ title: string; example: string; reading: string; rule: string; active: boolean }>;
     footer?: string;
   };
@@ -117,6 +118,8 @@ export interface Lesson {
 }
 
 export interface Chapter {
+  stage: number;
+  titleEn: string;
   id: string;
   level: GrammarLevel;
   number: string;
@@ -124,4 +127,4 @@ export interface Chapter {
   lessons: Lesson[];
 }
 
-export type GrammarTopic = 'tense' | 'voice' | 'clause' | 'nonfinite' | 'subjunctive' | 'foundation';
+export type GrammarTopic = 'tense' | 'voice' | 'clause' | 'nonfinite' | 'subjunctive' | 'foundation' | 'writing';

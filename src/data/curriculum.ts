@@ -1,3 +1,4 @@
+import { SYLLABUS, contrastLesson } from './course';
 import { GRAMMAR_SAMPLES } from './grammarSamples';
 import type {
   Chapter,
@@ -18,7 +19,7 @@ function m(sample: GrammarSample, key: string, fallback = ''): string {
   return sample.meta?.[key] ?? fallback;
 }
 
-export const CHAPTERS: Chapter[] = [
+const ORIGINAL_CHAPTERS: Omit<Chapter, 'stage' | 'titleEn'>[] = [
   /* ========================================================================
      STAGE 1: BEGINNER (Ch01 - Ch03)
      ======================================================================== */
@@ -41,11 +42,11 @@ export const CHAPTERS: Chapter[] = [
             title: '先判断名词是否可数',
             paragraphs: [
               '英语名词第一关是区分<span class="inline-en">可数名词</span>与<span class="inline-en">不可数名词</span>。',
-              '单数可数名词在句中通常不能“裸奔”，必须由冠词（<span class="inline-coral">a / an / the</span>）或限定词保护。',
+              '单数可数普通名词单独指称一个事物时通常需要冠词（<span class="inline-coral">a / an / the</span>）或限定词保护。',
             ],
             note: {
               label: '核心直觉',
-              text: '不可数名词（如 water, advice, information）没有复数形式，泛指时不加 a/an。',
+              text: 'water、advice、information 表示物质或抽象信息时通常不可数。表示份数或种类时，有些名词可转为可数，如 two coffees（两杯咖啡）。',
             },
             activeLines: [1],
             buildStage: (s) => ({
@@ -107,7 +108,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 3 · Definite vs Generic',
             title: '从泛指到特指：the 的锁定作用',
             paragraphs: [
-              '第一次提到某个事物时用泛指（<span class="inline-en">a / an / ∅</span>），再次提及或双方心知肚明时切换为定冠词 <span class="inline-coral">the</span>。',
+              '首次引入不特定事物时常用泛指（<span class="inline-en">a / an / ∅</span>），再次提及或双方心知肚明时切换为定冠词 <span class="inline-coral">the</span>。',
             ],
             activeLines: [3],
             buildStage: (s) => ({
@@ -116,7 +117,7 @@ export const CHAPTERS: Chapter[] = [
               slots: [
                 { id: 'art2', label: '特指', value: 'The', raised: true, highlight: 'teal' },
                 { id: 'noun2', label: '名词', value: m(s, 'noun'), raised: true, highlight: 'dark' },
-                { id: 'res2', label: '目标句', value: s.targetSentence.split('.')[0], raised: true, highlight: 'coral', pin: s.meaningZh },
+                { id: 'res2', label: '谓语及其余部分', value: m(s, 'specific').split(' ').slice(2).join(' '), raised: true, highlight: 'coral', pin: s.meaningZh },
               ],
             }),
             buildFormula: (s) => [
@@ -142,7 +143,7 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: '主宾格定位',
             tag: 'Step 1 · Subject vs Object',
-            title: '动词前用主格，动词/介词后用宾格',
+            title: '看代词在句中作主语还是宾语',
             paragraphs: [
               '代词在句中位置不同，形态会切换：<span class="inline-coral">主格</span>（she / they）放动词前作主语；<span class="inline-en">宾格</span>（her / them）放及物动词或介词后作宾语。',
             ],
@@ -209,7 +210,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 3 · Reflexive',
             title: '动作回到主语自身：-self / -selves',
             paragraphs: [
-              '当动作的发出者与承受者是同一人或群体时，宾语位置必须用<span class="inline-coral">反身代词</span>（herself / themselves）。',
+              'She taught herself 中 herself 作宾语，和主语指同一人。They built it themselves 中宾语是 it，themselves 强调“亲自”，去掉后句子仍成立。',
             ],
             activeLines: [3],
             buildStage: (s) => ({
@@ -217,13 +218,13 @@ export const CHAPTERS: Chapter[] = [
               badge: `反身回指 · ${m(s, 'refl')}`,
               slots: [
                 { id: 's', label: '发出者', value: m(s, 'subj'), raised: true, highlight: 'teal' },
-                { id: 'v', label: '动作', value: 'taught / built', raised: true, highlight: 'dark' },
-                { id: 'r', label: '回指自身', value: m(s, 'refl'), raised: true, highlight: 'coral', pin: '同一人' },
+                { id: 'v', label: '动作', value: s.id === 'pro-they' ? 'built it' : 'taught', raised: true, highlight: 'dark' },
+                { id: 'r', label: s.id === 'pro-they' ? '强调亲自' : '回指自身', value: m(s, 'refl'), raised: true, highlight: 'coral', pin: s.id === 'pro-they' ? '强调' : '同一人' },
               ],
               arrow: { from: 2, to: 0, label: '回指主语自身' },
             }),
             buildFormula: (s) => [
-              line(kw('if '), plain('Subject === Object'), op(' → '), val(m(s, 'refl'))),
+              line(kw('if '), plain(s.id === 'pro-they' ? 'emphasis' : 'subject = object'), op(' → '), val(m(s, 'refl'))),
               line(kw('sentence'), op(' → '), val(s.targetSentence)),
               line(com(`// ${s.meaningZh}`)),
             ],
@@ -285,7 +286,7 @@ export const CHAPTERS: Chapter[] = [
               mode: 'strip',
               badge: `比较级构造 · ${m(s, 'comp')}`,
               slots: [
-                { id: 'base', label: '原级', value: m(s, 'base').split('/')[0].trim(), raised: true, highlight: 'dark' },
+                { id: 'base', label: '原级', value: s.id === 'comp-careful' ? 'carefully' : m(s, 'base').split('/')[0].trim(), raised: true, highlight: 'dark' },
                 { id: 'comp', label: '比较级', value: m(s, 'comp'), raised: true, highlight: 'coral', pin: m(s, 'pattern') },
                 { id: 'than', label: '基准词', value: 'than', raised: true, highlight: 'teal' },
               ],
@@ -305,9 +306,9 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: '最高级与例句',
             tag: 'Step 3 · Superlative',
-            title: '三者及以上加 the + 最高级',
+            title: '用最高级在一组事物中作比较',
             paragraphs: [
-              '三者或以上范围对比使用最高级（<span class="inline-en">-est</span> 或 <span class="inline-en">most</span>），形容词最高级前通常加定冠词 <span class="inline-coral">the</span>。',
+              '在一组对象中突出某一项，通常用最高级（<span class="inline-en">-est</span> 或 <span class="inline-en">most</span>），形容词最高级前通常加定冠词 <span class="inline-coral">the</span>。',
             ],
             activeLines: [3],
             buildStage: (s) => ({
@@ -319,7 +320,7 @@ export const CHAPTERS: Chapter[] = [
                   { endings: '原级 Positive', target: m(s, 'base'), example: '基础描述', active: false },
                   { endings: '比较级 Comparative', target: m(s, 'comp'), example: s.targetSentence, active: true, tag: '+ than' },
                   { endings: '最高级 Superlative', target: m(s, 'sup'), example: 'in the class / of all', active: true, tag: 'the ...' },
-                  { endings: '同级比较', target: `as ${m(s, 'base').split('/')[0].trim()} as`, example: '与…一样', active: false },
+                  { endings: '同级比较', target: `as ${s.id === 'comp-careful' ? 'carefully' : m(s, 'base').split('/')[0].trim()} as`, example: '与…一样', active: false },
                 ],
               },
             }),
@@ -355,9 +356,9 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: '主干积木',
             tag: 'Step 1 · Core Spine',
-            title: '所有英语句子都由五大骨架演化而来',
+            title: '用五种常见结构分析简单句',
             paragraphs: [
-              '英语句子千变万化，本质都离不开以<span class="inline-coral">动词特性</span>决定的五大骨架：不及物（SV）、系动词（SVP）、单宾（SVO）、双宾（SVOO）、宾补（SVOC）。',
+              '先看动词在本句中的用法，再找主语、宾语和补语。SV、SVP、SVO、SVOO、SVOC 是常用入门框架。She put the book on the desk 中还要说明放在哪里，有的体系把这种结构单列为 SVOA。',
             ],
             activeLines: [1],
             buildStage: (s) => ({
@@ -375,7 +376,7 @@ export const CHAPTERS: Chapter[] = [
             }),
             buildFormula: (s) => [
               line(kw('pattern'), op(' = '), val(m(s, 'pattern'))),
-              line(kw('trunk'), op(' = '), val(`${m(s, 's')} + ${m(s, 'v')} + ${m(s, 'o')}`)),
+              line(kw('trunk'), op(' = '), val(['s', 'v', 'o', 'c'].map((key) => m(s, key)).filter((v) => v !== '—').join(' + '))),
               line(com(`// ${m(s, 'rule')}`)),
             ],
             buildBreakdown: (s) => [
@@ -390,7 +391,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 2 · Word Order',
             title: '按固定槽位排列主谓宾补',
             paragraphs: [
-              '英语缺乏格变化，因此<span class="inline-coral">语序槽位</span>就是语法关系本身：动词左面是主语，动词右面是宾语或补足语。',
+              '先在普通主动陈述句里找主语和谓语，再判断动词后面是宾语、补语还是状语。问句、倒装句和被动句要结合结构判断，不能只看左右位置。',
             ],
             activeLines: [2],
             buildStage: (s) => {
@@ -428,30 +429,30 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: 'SVOO vs SVOC',
             tag: 'Step 3 · Distinction',
-            title: '一秒区分双宾语与宾语补足语',
+            title: '如何区分双宾语与宾语补足语',
             paragraphs: [
-              '在最后两个成分中间加一个 <span class="inline-coral">is / are</span>：如果能读通（如 <span class="inline-en">him is happy</span>），就是 <strong>SVOC</strong>；如果逻辑不通（如 <span class="inline-en">me is a key</span>），就是 <strong>SVOO</strong>！',
+              'He gave me a key. 中 me 是接收者，a key 是物品。We made him happy. 中 happy 描写 him 的状态，换成独立句要变格，得到 He was happy.',
             ],
             note: {
               label: '黄金检验法',
-              text: '在 O 和后面的词之间插入 be 动词：通顺 = 宾补（SVOC），不通顺 = 双宾（SVOO）。',
+              text: '问自己，第二项是在描述第一项，还是被给予、展示或传递的另一件事物？还要核对动词允许的搭配。',
             },
             activeLines: [3],
             buildStage: (s) => ({
               mode: 'matrix',
               badge: 'SVOO vs SVOC 试金石',
               matrix: {
-                title: '在后两项之间插入 be 动词检验',
+                title: '比较接收者、物品与宾语状态',
                 tiles: [
-                  { endings: 'He gave me a key', target: 'me ≠ a key', example: '我是钥匙？不通 → 双宾 SVOO', active: m(s, 'pattern') === 'SVOO', tag: 'SVOO' },
-                  { endings: 'We made him happy', target: 'him is happy', example: '他是开心的！通顺 → 宾补 SVOC', active: m(s, 'pattern') === 'SVOC', tag: 'SVOC' },
+                  { endings: 'He gave me a key', target: 'me ← a key', example: 'me 接收物品，a key 是物品', active: m(s, 'pattern') === 'SVOO', tag: 'SVOO' },
+                  { endings: 'We made him happy', target: 'He was happy.', example: '他是开心的！通顺 → 宾补 SVOC', active: m(s, 'pattern') === 'SVOC', tag: 'SVOC' },
                 ],
               },
             }),
-            buildFormula: (s) => [
-              line(kw('test'), op('('), val(`${m(s, 'o')} + be + ${m(s, 'c')}`), op(')') ),
-              line(kw('if '), plain('logical'), op(' → '), val('SVOC (Complement)')),
-              line(kw('else'), op(' → '), val('SVOO (IO + DO)')),
+            buildFormula: () => [
+              line(kw('SVO'), op(' → '), val('Alice reads English books.')),
+              line(kw('SVOO'), op(' → '), val('He gave me a key.')),
+              line(kw('SVOC'), op(' → '), val('We made him happy.')),
             ],
             buildBreakdown: (s) => [
               { key: '判定结果', value: m(s, 'pattern'), highlight: true },
@@ -500,31 +501,37 @@ export const CHAPTERS: Chapter[] = [
             ],
           },
           {
-            shortLabel: 'There be 倒装',
+            shortLabel: '存在句',
             tag: 'Step 2 · Proximity Rule',
-            title: 'There be 遵循“就近原则”',
+            title: 'There be 引出某人或某物',
             paragraphs: [
-              '<span class="inline-coral">There be</span> 表示“某处存在某物”，真正的名词主语跟在 be 后面。',
-              '当后面并列多个名词时，be 的单复数<strong>只看离它最近的第一个名词</strong>！',
+              '存在句用 there 引出后面的名词短语。单数常用 There is，复数常用 There are。',
+              '列举多项时，口语中常按第一项选 be 的形式。正式写作可把复数项放在前面，或分成两句，避开有争议的搭配。',
             ],
             note: {
               label: '常见陷阱',
-              text: '不能把 There be 写成 There have（×），存在句永远用 There is / are。',
+              text: '表示“有”还可随时间换形式，如 There was a delay. 和 There have been delays. 后一句的 have 是完成时助动词。',
             },
             activeLines: [2],
-            buildStage: (s) => ({
+            buildStage: (s) => s.id === 'be-student' ? {
+              mode: 'classify', badge: '描述属性或位置，与存在句对比',
+              classify: { cards: [
+                { title: 'She + is', example: 'She is ready.', reading: '她准备好了。', rule: '说明状态', active: true },
+                { title: 'There + are', example: 'There are two chairs.', reading: '有两把椅子。', rule: '引入新事物', active: true },
+              ] },
+            } : ({
               mode: 'strip',
-              badge: 'There be 就近锁定',
+              badge: 'There be 列举用法',
               slots: [
                 { id: 'th', label: '引导词', value: 'There', raised: true, highlight: 'dark' },
                 { id: 'be', label: '谓语', value: m(s, 'beForm').split('/')[0].trim(), raised: true, highlight: 'coral', pin: '看紧邻第一项' },
                 { id: 'n1', label: '紧邻主语', value: m(s, 'subj').replace(' (就近单数)', ''), raised: true, highlight: 'teal' },
                 { id: 'rest', label: '后续延伸', value: m(s, 'rest').slice(0, 14), raised: false },
               ],
-              arrow: { from: 2, to: 1, label: '最近名词决定 is/are' },
+              arrow: { from: 2, to: 1, label: '列举时常看第一项' },
             }),
             buildFormula: (s) => [
-              line(kw('thereBe'), op(' = '), plain('There + be + N₁ + N₂')),
+              line(kw('thereBe'), op(' = '), plain('There + be + 名词短语')),
               line(kw('agreeWith'), op('('), val(m(s, 'subj')), op(') → '), val(m(s, 'beForm'))),
               line(kw('sentence'), op(' → '), val(s.targetSentence)),
             ],
@@ -546,9 +553,9 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: '召唤助动词',
             tag: 'Step 1 · Auxiliary Spawn',
-            title: '实义动词不能直接提前，需召唤 do/does/did',
+            title: '一般现在时和一般过去时的 do 支持',
             paragraphs: [
-              '句中没有 <span class="inline-en">be / 情态动词 / 助动词</span> 时，变疑问或否定必须请出“替身助动词”：<span class="inline-coral">do / does / did</span>。',
+              '没有其他助动词的普通肯定陈述句，改成一般疑问句时通常加 do、does 或 did。系动词 be 可直接移到主语前，如 Is she ready?',
               '三单与过去时态由 <span class="inline-coral">does / did</span> 吸走，实义动词立刻打回<strong>原形</strong>！',
             ],
             activeLines: [1, 2],
@@ -557,7 +564,7 @@ export const CHAPTERS: Chapter[] = [
               badge: `助动词插入 · ${m(s, 'aux')}`,
               slots: [
                 { id: 'aux', label: '助动词', value: m(s, 'aux'), raised: true, highlight: 'coral', pin: '吸走时态/人称' },
-                { id: 'subj', label: '主语', value: m(s, 'subj'), raised: true, highlight: 'teal' },
+                { id: 'subj', label: '主语', value: m(s, 'subj').toLowerCase(), raised: true, highlight: 'teal' },
                 { id: 'verb', label: '动词原形', value: m(s, 'verbBase').split(' ')[0], raised: true, highlight: 'dark', pin: '还原 V₁' },
                 { id: 'obj', label: '宾语/状语', value: m(s, 'obj'), raised: true, highlight: 'none' },
               ],
@@ -606,9 +613,9 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: '特殊疑问句',
             tag: 'Step 3 · Wh-Fronting',
-            title: '特殊疑问词 + 一般疑问句语序',
+            title: '疑问词问的是主语还是其他成分？',
             paragraphs: [
-              '特殊疑问句只需在“一般疑问句”最前方加上疑问词（<span class="inline-coral">What / Where / When / How</span>），后面保持“助动词 + 主语 + 原形”。',
+              '询问宾语或状语时，常把疑问词放在一般疑问句语序之前，如 What did Ben buy? 若疑问词本身作主语，普通肯定问句无需额外加 do，如 Who bought the book?',
             ],
             activeLines: [3],
             buildStage: (s) => ({
@@ -618,7 +625,7 @@ export const CHAPTERS: Chapter[] = [
                 { id: 'wh', label: '疑问词', value: m(s, 'wh').split(' ')[0], raised: true, highlight: 'coral', pin: '句首聚焦' },
                 { id: 'aux', label: '助动词', value: m(s, 'aux').toLowerCase(), raised: true, highlight: 'dark' },
                 { id: 'subj', label: '主语', value: m(s, 'subj').toLowerCase(), raised: true, highlight: 'teal' },
-                { id: 'verb', label: '原形', value: m(s, 'verbBase').split(' ')[0], raised: true, highlight: 'none' },
+                { id: 'verb', label: '谓语部分', value: m(s, 'wh').split(' ').slice(3).join(' '), raised: true, highlight: 'none' },
               ],
             }),
             buildFormula: (s) => [
@@ -698,7 +705,7 @@ export const CHAPTERS: Chapter[] = [
                 tiles: [
                   { endings: '一般 / 元音+y 结尾', target: '+ s', example: 'play → plays / work → works', active: m(s, 'baseV') === 'play', tag: '最常见' },
                   { endings: '辅音 + y 结尾', target: '去 y 改 ies', example: 'study → studies / try → tries', active: m(s, 'baseV') === 'study', tag: '变体' },
-                  { endings: 's / x / ch / sh / o', target: '+ es', example: 'watch → watches / go → goes', active: m(s, 'baseV') === 'watch', tag: '加 es' },
+                  { endings: '如 watch / fix / go', target: '+ es', example: 'watch → watches / go → goes', active: m(s, 'baseV') === 'watch', tag: '加 es' },
                   { endings: '特殊动词 have', target: 'has', example: 'She has a plan.', active: false, tag: '特例' },
                 ],
               },
@@ -727,7 +734,7 @@ export const CHAPTERS: Chapter[] = [
               badge: '一般现在时组装完成',
               slots: [
                 { id: 's', label: '三单主语', value: m(s, 'subj'), raised: true, highlight: 'teal' },
-                { id: 'v', label: '三单谓语', value: m(s, 'v3rd'), raised: true, highlight: 'coral', pin: m(s, 'rule').slice(0, 10) },
+                { id: 'v', label: '谓语和宾语', value: m(s, 'v3rd') + ' ' + m(s, 'object'), raised: true, highlight: 'coral', pin: m(s, 'rule').slice(0, 10) },
                 { id: 'm', label: '频率状语', value: m(s, 'marker'), raised: true, highlight: 'dark' },
               ],
             }),
@@ -787,7 +794,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 2 · V-ing Spelling',
             title: '直加 / 去哑音 e / 重读闭音节双写',
             paragraphs: [
-              '动词变 <span class="inline-coral">-ing</span> 需注意三类拼写变化：一般直接加；不发音的结尾 <span class="inline-en">e</span> 要去掉；重读闭音节（辅元辅）须<span class="inline-coral">双写尾字母</span>。',
+              '多数动词直接加 -ing。末尾不发音的 e 通常去掉，see 则写 seeing。重读末音节以一个短元音字母加一个辅音字母结尾时常双写末字母，如 run → running，但 w、x、y 通常不双写，如 fix → fixing。',
             ],
             activeLines: [2],
             buildStage: (s) => ({
@@ -857,7 +864,7 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: '过去时间锚点',
             tag: 'Step 1 · Past Simple',
-            title: '彻底留在过去的动作点 (V-ed / V₂)',
+            title: '一般过去时表达过去的事件或状态',
             paragraphs: [
               '一般过去时表示在过去某个明确时间点发生并已彻底结束的动作，常与 <span class="inline-en">yesterday / last year / ago</span> 连用。',
             ],
@@ -982,7 +989,7 @@ export const CHAPTERS: Chapter[] = [
                 range: [-1.2, 0],
                 style: 'bridge',
                 label: '影响/持续至 Now',
-                auxFormula: `have/has + V-ed (${m(s, 'aux')} ${m(s, 'v3').split(' ')[0]})`,
+                auxFormula: `have/has + V₃ (${m(s, 'aux')} ${m(s, 'v3').split(' ')[0]})`,
                 result: s.targetSentence,
                 note: m(s, 'rule'),
               },
@@ -999,15 +1006,15 @@ export const CHAPTERS: Chapter[] = [
             ],
           },
           {
-            shortLabel: '排斥具体过去点',
+            shortLabel: '时间与起点',
             tag: 'Step 2 · Trap Alert',
-            title: '绝对不能与 yesterday / ago 连用！',
+            title: '区分过去的发生时间和延续至今的起点',
             paragraphs: [
-              '一旦句子出现明确且孤立的过去时间点（<span class="inline-en">yesterday / last night / in 2020 / two days ago</span>），焦点就锁死在过去，必须改用<span class="inline-coral">一般过去时</span>。',
+              '说清某事发生在已经结束的过去时段时，通常用一般过去时，如 I finished it yesterday. 但 since yesterday 指从昨天到现在，可以和现在完成时搭配。',
             ],
             note: {
               label: '中式英语重灾区',
-              text: '不能说 I have finished it yesterday (×)，必须说 I finished it yesterday (✓)。',
+              text: 'I have felt ill since yesterday. 这里 yesterday 是 since 的起点，不是给一次完成的动作标注日期。',
             },
             activeLines: [3],
             buildStage: (s) => ({
@@ -1018,8 +1025,8 @@ export const CHAPTERS: Chapter[] = [
                 tiles: [
                   { endings: 'yesterday / ago / in 2020', target: '一般过去时', example: m(s, 'pastContrast'), active: false, tag: '纯过去点' },
                   { endings: 'already / yet / so far', target: '现在完成时', example: s.targetSentence, active: true, tag: '影响现在' },
-                  { endings: 'since + 过去点', target: 'have/has + 延续V-ed', example: 'since 2020 / since morning', active: true, tag: '持续至今' },
-                  { endings: 'for + 一段时间', target: 'have/has + 延续V-ed', example: 'for three years', active: true, tag: '时长' },
+                  { endings: 'since + 过去点', target: 'have/has + V₃', example: 'since 2020 / since this morning', active: true, tag: '持续至今' },
+                  { endings: 'for + 一段时间', target: 'have/has + V₃', example: 'for three years', active: true, tag: '时长' },
                 ],
               },
             }),
@@ -1037,9 +1044,9 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: '延续性动词规则',
             tag: 'Step 3 · Durative Verbs',
-            title: 'for / since 必须搭配可延续动词',
+            title: 'for 表时长，since 表起点',
             paragraphs: [
-              '短暂性动词（如 <span class="inline-en">buy / die / leave / arrive</span>）瞬间完成，不能搭配 <span class="inline-coral">for + 一段时间</span>，需转换为延续状态（如 <span class="inline-en">have / be dead / be away / be here</span>）。',
+              '若强调持续拥有，通常说 I have had this bike for a year. 单次购买说 I bought it a year ago. 短动作也可以反复发生，如 I have bought three books since Monday. 一段时间内没有发生也可以说 I haven’t seen her for weeks.',
             ],
             activeLines: [1, 2],
             buildStage: () => ({
@@ -1048,12 +1055,12 @@ export const CHAPTERS: Chapter[] = [
               slots: [
                 { id: 'v1', label: '瞬间动作(禁用for)', value: 'bought / left', raised: true, highlight: 'amber', pin: '瞬间' },
                 { id: 'eq', label: '转换', value: '→', raised: false },
-                { id: 'v2', label: '延续状态(配for/since)', value: 'have kept / been away', raised: true, highlight: 'teal', pin: '可延续' },
+                { id: 'v2', label: '延续状态(配for/since)', value: 'have had / been away', raised: true, highlight: 'teal', pin: '可延续' },
               ],
               arrow: { from: 0, to: 2, label: '替换成延续动词' },
             }),
             buildFormula: (s) => [
-              line(kw('momentary'), op(' → '), plain('buy / arrive / die  (no for/since)')),
+              line(kw('momentary'), op(' → '), plain('buy / arrive / die  (single event)')),
               line(kw('durative'), op(' → '), val('have / be here / be dead  (+ for/since)')),
               line(com(`// ${s.meaningZh}`)),
             ],
@@ -1076,7 +1083,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 1 · Past of the Past',
             title: '寻找“过去参照点”与更早发生的动作',
             paragraphs: [
-              '过去完成时（<span class="inline-coral">had + V-ed</span>）不会凭空出现，它需要一个<strong>过去参照点</strong>（如 <span class="inline-en">before we arrived</span>），表示在此之前已经完成。',
+              '过去完成时（<span class="inline-coral">had + V₃</span>）不会凭空出现，它需要一个<strong>过去参照点</strong>（如 <span class="inline-en">before we arrived</span>），表示在此之前已经完成。',
             ],
             activeLines: [1, 2],
             buildStage: (s) => ({
@@ -1087,13 +1094,13 @@ export const CHAPTERS: Chapter[] = [
                 range: [-1.7, -0.9],
                 style: 'bridge',
                 label: '更早发生 (had + V₃)',
-                auxFormula: 'had + V-ed (Past Perfect)',
+                auxFormula: 'had + V₃ (Past Perfect)',
                 result: m(s, 'hadV3'),
                 note: `参照锚点：${m(s, 'pastAnchor')}`,
               },
             }),
             buildFormula: (s) => [
-              line(kw('earlierPast'), op(' = '), val('had + V-ed'), com('  // 先发生 (t = -2)')),
+              line(kw('earlierPast'), op(' = '), val('had + V₃'), com('  // 先发生 (t = -2)')),
               line(kw('pastAnchor'), op(' = '), val(m(s, 'pastAnchor')), com('  // 后发生 (t = -1)')),
               line(kw('pastContinuous'), op(' = '), val('was/were + V-ing')),
             ],
@@ -1120,19 +1127,19 @@ export const CHAPTERS: Chapter[] = [
                 style: 'wave',
                 label: '当时正在进行',
                 auxFormula: 'was/were + V-ing',
-                result: s.targetSentence,
+                result: m(s, 'continuousSentence'),
                 note: m(s, 'wasVing'),
               },
             }),
             buildFormula: (s) => [
               line(kw('background'), op(' → '), val(m(s, 'wasVing'))),
               line(kw('interruption'), op(' → '), val(m(s, 'pastAnchor'))),
-              line(kw('result'), op(' → '), val(s.targetSentence)),
+              line(kw('result'), op(' → '), val(m(s, 'continuousSentence'))),
             ],
             buildBreakdown: (s) => [
               { key: '进行背景', value: m(s, 'wasVing'), highlight: true, changed: true },
               { key: '切入点', value: m(s, 'pastAnchor') },
-              { key: '中文释义', value: s.meaningZh },
+              { key: '中文释义', value: m(s, 'continuousZh') },
             ],
           },
           {
@@ -1140,7 +1147,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 3 · Sequence Check',
             title: '同时进行 vs 一先一后',
             paragraphs: [
-              '遇到两个过去动作时，先问时间关系：<strong>一前一后已完成</strong>用 <span class="inline-coral">had done</span>；<strong>当时正同步进行</strong>用 <span class="inline-coral">was/were doing</span>。',
+              '强调在过去某时之前已经发生，可用过去完成时。强调当时正在进行，用过去进行时。按时间顺序讲述两个先后发生的事件，也可以都用一般过去时，如 I came home and ate dinner.',
             ],
             activeLines: [1, 3],
             buildStage: (s) => ({
@@ -1155,7 +1162,7 @@ export const CHAPTERS: Chapter[] = [
               },
             }),
             buildFormula: (s) => [
-              line(kw('completedBefore'), op(' → '), plain('had + V-ed')),
+              line(kw('completedBefore'), op(' → '), plain('had + V₃')),
               line(kw('inProgressAt'), op(' → '), plain('was/were + V-ing')),
               line(kw('sentence'), op(' → '), val(s.targetSentence)),
             ],
@@ -1169,16 +1176,16 @@ export const CHAPTERS: Chapter[] = [
       {
         slug: 'tense-system-map',
         level: 'intermediate',
-        title: '16 时态通用构造规律',
+        title: '时态与体的 16 格学习表',
         subtitle: '4 时间 × 4 体的助动词积木拼装引擎',
         sampleIds: ['tsm-build', 'tsm-write'],
         steps: [
           {
             shortLabel: '时间 × 体积木',
-            tag: 'Step 1 · Orthogonal Grid',
-            title: '英语 16 时态不是死记，而是 2 个维度的乘法',
+            tag: 'Step 1 · Time and aspect',
+            title: '用四个时间视角和四组形式整理常见表达',
             paragraphs: [
-              '英语时态由<span class="inline-coral">时间 (Time)</span>（决定第一词是现在/过去/will/would）与<span class="inline-teal">体 (Aspect)</span>（决定后续助动词形态）正交拼装而成。',
+              '这张表是学习工具。英语动词有现在和过去的限定形式，表达未来可用 will、be going to 或现在时。进行和完成可以叠加。would 也有假设等用法，需结合语境判断。',
             ],
             activeLines: [1, 2],
             buildStage: (s) => ({
@@ -1186,14 +1193,14 @@ export const CHAPTERS: Chapter[] = [
               badge: '助动词链式拼装槽',
               slots: [
                 { id: 'time', label: '1. 时间槽', value: m(s, 'timeAux').split(' ')[0], raised: true, highlight: 'coral', pin: '定时间' },
-                { id: 'perf', label: '2. 完成槽', value: 'have + (-ed)', raised: true, highlight: 'teal', pin: '后接过去分词' },
-                { id: 'cont', label: '3. 进行槽', value: 'been + (-ing)', raised: true, highlight: 'dark', pin: '后接现在分词' },
-                { id: 'verb', label: '4. 实义动词', value: m(s, 'combined').split(' ').pop()!, raised: true, highlight: 'none' },
+                { id: 'perf', label: '2. 完成槽', value: 'have', raised: true, highlight: 'teal', pin: '后接过去分词' },
+                ...(s.id === 'tsm-build' ? [{ id: 'cont', label: '进行助动词', value: 'been', raised: true, highlight: 'dark' as const, pin: '后接现在分词' }] : []),
+                { id: 'verb', label: '实义动词', value: m(s, 'combined').split(' ').pop()!, raised: true, highlight: 'none' },
               ],
               arrow: { from: 1, to: 2, label: '前一个助动词决定后一个词形' },
             }),
             buildFormula: (s) => [
-              line(kw('tense'), op(' = '), plain('TimeAux + [have + V-ed] + [be + V-ing]')),
+              line(kw('tense'), op(' = '), plain('TimeAux + [have + V₃] + [be + V-ing]')),
               line(kw('chain'), op(' → '), val(m(s, 'combined'))),
               line(com(`// ${s.targetSentence}`)),
             ],
@@ -1212,16 +1219,16 @@ export const CHAPTERS: Chapter[] = [
               '为什么完成进行时是 <span class="inline-coral">will have been building</span>？因为 <span class="inline-en">will</span> 要求后面接原形 <span class="inline-en">have</span>；<span class="inline-en">have</span> 要求后面接过去分词 <span class="inline-en">been</span>；<span class="inline-en">be</span> 要求后面接 <span class="inline-en">-ing</span>！',
             ],
             note: {
-              label: '万能规律',
+              label: '常见顺序',
               text: '记住顺序：Modal(will/would) → Perfect(have) → Continuous(be) → Main Verb。',
             },
             activeLines: [2, 3],
             buildStage: () => ({
               mode: 'classify',
-              badge: '三大助动词强制语法要求',
+              badge: '助动词与后续动词形式',
               classify: {
                 cards: [
-                  { title: '情态 will / would', example: 'will + have / be', reading: '后必接动词原形', rule: '永远管辖下一个词', active: true },
+                  { title: '情态 will / would', example: 'will + have / be', reading: '后必接动词原形', rule: '后接动词原形', active: true },
                   { title: '完成助动词 have', example: 'have + been / written', reading: '后必接过去分词 V₃', rule: 'be 变 been', active: true },
                   { title: '进行助动词 be', example: 'be + building / writing', reading: '后必接现在分词 V-ing', rule: '若是被动则接 V₃', active: true },
                 ],
@@ -1253,16 +1260,16 @@ export const CHAPTERS: Chapter[] = [
       {
         slug: 'passive-voice',
         level: 'intermediate',
-        title: '被动语态主宾换位与全时态',
-        subtitle: '主宾交叉换位动画 + be + V-ed 时态变形',
+        title: '被动语态与助动词链',
+        subtitle: '主宾交叉换位动画 + be + V₃ 时态变形',
         sampleIds: ['pas-letter', 'pas-bridge', 'pas-report'],
         steps: [
           {
             shortLabel: '主宾交叉换位',
             tag: 'Step 1 · S ↔ O Swap',
-            title: '把动作承受者推到句首主语舞台',
+            title: '让原来的宾语成为被动句主语',
             paragraphs: [
-              '当“谁做的”不重要或想聚焦“承受者”时，将原句<span class="inline-coral">宾语</span>前移作新主语，原主语退居 <span class="inline-en">by + 施动者</span>（常可省略）。',
+              '当“谁做的”不重要或想聚焦“承受者”时，将原句<span class="inline-coral">宾语</span>前移作新主语，原主语可放在 by 后，代词用宾格，如 She → by her。无需指出执行者时可省略整个 by 短语。',
             ],
             activeLines: [1],
             buildStage: (s) => ({
@@ -1272,7 +1279,7 @@ export const CHAPTERS: Chapter[] = [
                 { id: 'subj', label: '新主语 (原宾语)', value: m(s, 'activeO'), raised: true, highlight: 'coral', pin: '前移聚焦' },
                 { id: 'be', label: 'be 助动词', value: m(s, 'beAux'), raised: true, highlight: 'teal', pin: '承担时态' },
                 { id: 'v3', label: '过去分词 V₃', value: m(s, 'v3'), raised: true, highlight: 'dark' },
-                { id: 'by', label: '施动者(可省)', value: `by ${m(s, 'activeS')}`, raised: false },
+                { id: 'by', label: '施动者(可省)', value: `by ${m(s, 'agent')}`, raised: false },
               ],
               arrow: { from: 3, to: 0, label: '主宾交叉换位' },
             }),
@@ -1288,18 +1295,18 @@ export const CHAPTERS: Chapter[] = [
             ],
           },
           {
-            shortLabel: 'be 承担全时态',
+            shortLabel: 'be 承担常见时态',
             tag: 'Step 2 · Tense on be',
-            title: '被动核心：be 负责变时态，V₃ 永远不变',
+            title: '常见 be 被动和过去分词',
             paragraphs: [
-              '所有被动语态都遵守唯一公式：<span class="inline-coral">be + 过去分词 (V₃)</span>。无论一般过去、现在进行还是现在完成，只需要把时态套在 <span class="inline-en">be</span> 上！',
+              '常见被动结构是 be + 过去分词，助动词链表示时间、体或情态，如 was built、is being built、has been built。口语中还可用 get，如 My bike got stolen.',
             ],
             activeLines: [2, 3],
             buildStage: (s) => ({
               mode: 'matrix',
-              badge: '被动语态全时态对照',
+              badge: '被动语态常见时态对照',
               matrix: {
-                title: 'be 承担时态，V₃ 保持过去分词不变',
+                title: '助动词链与不变的过去分词',
                 tiles: [
                   { endings: '一般过去时被动', target: 'was/were + V₃', example: 'was written', active: m(s, 'tense') === '一般过去时', tag: 'Past' },
                   { endings: '现在进行时被动', target: 'am/is/are + being + V₃', example: 'is being built', active: m(s, 'tense') === '现在进行时', tag: 'Continuous' },
@@ -1310,7 +1317,7 @@ export const CHAPTERS: Chapter[] = [
             }),
             buildFormula: (s) => [
               line(kw('tense'), op(' = '), val(m(s, 'tense'))),
-              line(kw('beForm'), op(' → '), val(m(s, 'beAux')), com('  // 时态全由 be 体现')),
+              line(kw('beForm'), op(' → '), val(m(s, 'beAux')), com('  // 助动词链表示时态和体')),
               line(kw('output'), op(' → '), val(s.targetSentence)),
             ],
             buildBreakdown: (s) => [
@@ -1329,11 +1336,11 @@ export const CHAPTERS: Chapter[] = [
         sampleIds: ['mod-must', 'mod-can'],
         steps: [
           {
-            shortLabel: '情态核心铁律',
+            shortLabel: '情态动词形式',
             tag: 'Step 1 · Modal Rules',
             title: '无人称变化 + 后接动词原形',
             paragraphs: [
-              '情态动词（<span class="inline-coral">can / could / may / must / should</span>）没有三单 -s 变化，后面必须直接跟<strong>动词原形 (V₁)</strong>，否定直接加 not。',
+              'can、could、may、must、should 不加第三人称单数词尾。它们后面的第一个动词用原形，中间可以有 not 或副词，如 She may already know.',
             ],
             activeLines: [1],
             buildStage: (s) => ({
@@ -1364,7 +1371,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 2 · Trap Split',
             title: 'mustn\'t (禁止) ≠ don\'t have to (不必)',
             paragraphs: [
-              '<span class="inline-amber">mustn\'t</span> 语气极强，表示“严禁、绝不允许”；而“没必要做某事”必须用 <span class="inline-coral">don\'t have to / needn\'t</span>！',
+              '在规则或指令里，mustn’t 常表示禁止。don’t have to 和 needn’t 表示没有必要，通常仍允许这样做。',
             ],
             activeLines: [2, 3],
             buildStage: (s) => ({
@@ -1377,8 +1384,8 @@ export const CHAPTERS: Chapter[] = [
               ],
             }),
             buildFormula: (s) => [
-              line(kw('prohibit'), op(' → '), val(m(s, 'negModal'))),
-              line(kw('unnecessary'), op(' → '), val(m(s, 'altNeg'))),
+              line(kw(s.id === 'mod-can' ? 'inability' : 'prohibit'), op(' → '), val(m(s, 'negModal'))),
+              line(kw(s.id === 'mod-can' ? 'permissionOrPossibility' : 'unnecessary'), op(' → '), val(m(s, 'altNeg'))),
               line(kw('sentence'), op(' → '), val(s.targetSentence)),
             ],
             buildBreakdown: (s) => [
@@ -1393,27 +1400,27 @@ export const CHAPTERS: Chapter[] = [
         slug: 'modals-deduction',
         level: 'intermediate',
         title: '情态动词推测与 + have done',
-        subtitle: '概率梯度推测 + 对过去的推断与悔恨',
+        subtitle: '推测的语气强弱 + 对过去的推断与悔恨',
         sampleIds: ['ded-must-have', 'ded-should-have'],
         steps: [
           {
-            shortLabel: '推测概率梯度',
+            shortLabel: '推测语气',
             tag: 'Step 1 · Probability Ladder',
-            title: '从 99% 肯定 (must) 到 0% 否定 (can\'t)',
+            title: '根据证据表达确信、可能和排除',
             paragraphs: [
-              '表逻辑推测时，肯定用 <span class="inline-coral">must</span>（一定是），不确定用 <span class="inline-en">may / might</span>（可能），而否定推测“绝不可能”必须用 <span class="inline-coral">can\'t / couldn\'t</span>（绝不是 mustn\'t！）。',
+              'must 常表示根据证据推断极有可能，may、might、could 表示存在可能，can’t 常表示说话人认为不可能。这些词没有固定的概率值。may not 表示可能不，和 can’t 的语气不同。',
             ],
             activeLines: [1],
             buildStage: (s) => ({
               mode: 'matrix',
               badge: '情态动词推测强度矩阵',
               matrix: {
-                title: '情态动词推测概率谱（对现在 vs 对过去）',
+                title: '情态动词推测与评价（对现在 vs 对过去）',
                 tiles: [
-                  { endings: 'must (99% 肯定)', target: 'must be / must have V₃', example: 'He must have missed the bus.', active: m(s, 'modal') === 'must have', tag: '肯定推测' },
-                  { endings: 'may / might (30-50%)', target: 'may/might have V₃', example: 'She may have left early.', active: false, tag: '委婉推测' },
-                  { endings: 'can\'t / couldn\'t (0%)', target: 'can\'t/couldn\'t have V₃', example: 'He couldn\'t have done that!', active: false, tag: '否定推测' },
-                  { endings: 'should / ought to (虚拟)', target: 'should have V₃', example: 'I should have studied harder.', active: m(s, 'modal') === 'should have', tag: '本该而未做' },
+                  { endings: 'must (强推断)', target: 'must be / must have V₃', example: 'He must have missed the bus.', active: m(s, 'modal') === 'must have', tag: '肯定推测' },
+                  { endings: 'may / might (可能)', target: 'may/might have V₃', example: 'She may have left early.', active: false, tag: '委婉推测' },
+                  { endings: 'can\'t / couldn\'t (排除)', target: 'can\'t/couldn\'t have V₃', example: 'He couldn\'t have done that!', active: false, tag: '否定推测' },
+                  { endings: 'should / ought to (评价)', target: 'should have V₃', example: 'I should have studied harder.', active: m(s, 'modal') === 'should have', tag: '本该而未做' },
                 ],
               },
             }),
@@ -1521,9 +1528,9 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: 'that vs what',
             tag: 'Step 2 · Connector Test',
-            title: '从句缺成分用 what，不缺成分用 that',
+            title: 'that 引出内容，what 可充当句中成分',
             paragraphs: [
-              '判断名词性从句选 <span class="inline-coral">that</span> 还是 <span class="inline-coral">what</span>，只看引导词后面的从句缺不缺名词性成分（主语/宾语/表语）：缺就用 <strong>what</strong>，完整不缺就用 <strong>that</strong>！',
+              '在 I know that she bought a book. 中，that 引出陈述内容，在从句中不作宾语。What she bought was expensive. 中，what 指她买的东西，作 bought 的宾语。选词还要看意思，如 I wonder whether she came. 表示不确定她是否来了。',
             ],
             activeLines: [2, 3],
             buildStage: (s) => ({
@@ -1533,9 +1540,9 @@ export const CHAPTERS: Chapter[] = [
                 title: '名词性从句两大高频引导词对比',
                 tiles: [
                   { endings: 'that (纯连接词)', target: '不作成分，无实义', example: 'that we won the game (完整)', active: m(s, 'connector') === 'that', tag: '从句完整' },
-                  { endings: 'what (= the thing that)', target: '必作主/宾/表语', example: 'what he said (said 缺宾语)', active: m(s, 'connector') === 'What', tag: '从句缺成分' },
+                  { endings: 'what he said', target: 'what 作 said 的宾语', example: 'what he said (said 缺宾语)', active: m(s, 'connector') === 'What', tag: '从句缺成分' },
                   { endings: 'whether / if', target: '表示“是否”', example: 'Whether he comes matters.', active: false, tag: '句首用whether' },
-                  { endings: '陈述句语序铁律', target: '引导词 + S + V', example: 'Tell me where he lives.', active: true, tag: '绝不倒装' },
+                  { endings: '间接问句语序', target: '引导词 + S + V', example: 'Tell me where he lives.', active: true, tag: '常规语序' },
                 ],
               },
             }),
@@ -1603,7 +1610,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 2 · Gap Diagnosis',
             title: '看从句缺“主宾”还是缺“状语”',
             paragraphs: [
-              '选错 <span class="inline-en">which</span> 和 <span class="inline-en">where</span> 是最高频失误！口诀：把先行词带入从句，如果作<span class="inline-coral">主语或宾语</span>就选 <strong>which/that</strong>；如果必须加介词变成<span class="inline-coral">地点/时间状语</span>（如 in the city），就选 <strong>where/when</strong>！',
+              '比较 the city which I visited 和 the city where I lived。visit 直接接地点作宾语，而 live 表示居住时通常用 in 加地点，所以第二句也可以写成 the city in which I lived。',
             ],
             note: {
               label: '限制 vs 非限制',
@@ -1682,21 +1689,21 @@ export const CHAPTERS: Chapter[] = [
             ],
           },
           {
-            shortLabel: '主将从现与禁区',
+            shortLabel: '时间与条件',
             tag: 'Step 2 · Golden Rules',
-            title: '两大铁律：主将从现 & 连词不双写',
+            title: '用时间或条件从句谈未来',
             paragraphs: [
-              '① <strong>主将从现</strong>：在 <span class="inline-coral">if / when / until / as soon as</span> 引导的时间或条件状语从句中，主句用将来时（will），从句用一般现在时代替将来。',
-              '② <strong>不双写连词</strong>：英语中 <span class="inline-amber">although/though 与 but</span>、<span class="inline-amber">because 与 so</span> 绝对不能同时出现！',
+              '谈论未来事件时，时间从句和开放条件从句常用现在形式。主句可用 will、其他情态动词或祈使句，如 Call me when you arrive. 在 I wonder when he will arrive. 中，when 引出的是间接问句。',
+              '在同一对分句间，标准英语通常不把 although 和 but 或 because 和 so 成对使用。它们可以在同一句中分别连接不同层次的内容。',
             ],
             activeLines: [2, 3],
             buildStage: (s) => ({
               mode: 'matrix',
-              badge: '状语从句高频铁律',
+              badge: '状语从句常见模式',
               matrix: {
                 title: '状语从句必考避坑规则',
                 tiles: [
-                  { endings: '条件 / 时间状语从句', target: '主句 will + 从句 V-(e)s', example: 'If it rains, we will stay home.', active: s.id === 'adv-if', tag: '主将从现' },
+                  { endings: '条件 / 时间状语从句', target: '常见搭配：will + 现在时从句', example: 'If it rains, we will stay home.', active: s.id === 'adv-if', tag: '主将从现' },
                   { endings: '让步状语从句', target: 'although ≠ but', example: 'Although it rained, we went out.', active: s.id === 'adv-although', tag: '二选一' },
                   { endings: '原因状语从句', target: 'because ≠ so', example: 'Because I was tired, I slept early.', active: false, tag: '二选一' },
                   { endings: '结果状语从句', target: 'so + adj. + that ...', example: 'so tired that I fell asleep', active: false, tag: '程度结果' },
@@ -1736,11 +1743,11 @@ export const CHAPTERS: Chapter[] = [
         sampleIds: ['inf-purpose', 'inf-logic'],
         steps: [
           {
-            shortLabel: '非谓语降维',
+            shortLabel: '不定式的作用',
             tag: 'Step 1 · Non-finite Role',
-            title: '一个简单句只能有一个谓语，其余动词必须“降级”',
+            title: '并列动作和目的不定式有什么区别？',
             paragraphs: [
-              '当句子已经有了一个主干谓语动词（如 <span class="inline-en">got up / is</span>），第二个动词不能直接并列充当谓语，必须加上 <span class="inline-coral">to</span> 降级为非谓语动词不定式。',
+              'He opened the door and walked outside. 两个并列的动词短语共用主语 He。换成 He opened the door to let the cat in. 时，to let the cat in 说明开门的目的。另一些不定式由前面的词决定，如 want to leave。',
             ],
             activeLines: [1],
             buildStage: (s) => ({
@@ -1817,9 +1824,9 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: '非谓语三态对比',
             tag: 'Step 1 · 3 Non-finites',
-            title: '将来/目的 (to do) · 主动进行 (doing) · 被动完成 (done)',
+            title: '从形式和句法作用辨认非谓语动词',
             paragraphs: [
-              '区分三大非谓语的核心是“<strong>逻辑关系 + 时间状态</strong>”：<span class="inline-en">to do</span> 指向将来或目的；<span class="inline-coral">V-ing</span> 表示主动或正在进行；<span class="inline-teal">V-ed</span> 表示被动或已经完成。',
+              '先看这个形式在句中的作用。to do 可说明目的，也可补充动词的意义。-ing 形式可作主语或修饰名词。过去分词常有被动含义，但 fallen leaves 指已经落下的树叶，并没有被动含义。',
             ],
             activeLines: [1, 2],
             buildStage: (s) => ({
@@ -1829,14 +1836,14 @@ export const CHAPTERS: Chapter[] = [
                 cards: [
                   { title: '不定式 to do', example: 'a bridge to be built', reading: '尚未发生 / 将来 / 目的', rule: '未做之事', active: false },
                   { title: '现在分词 V-ing', example: m(s, 'activeExample'), reading: '主动关系 / 正在进行', rule: '或作动名词充当主/宾', active: s.id === 'part-interest' },
-                  { title: '过去分词 V-ed', example: `${m(s, 'headNoun')} ${m(s, 'participle').split(' ')[0]}`, reading: '被动关系 / 已经完成', rule: 'The bridge built in 1990', active: s.id === 'part-bridge' },
+                  { title: '过去分词 V₃', example: s.id === 'part-interest' ? 'an excited child' : 'a bridge built in 1990', reading: '被动关系 / 已经完成', rule: s.id === 'part-interest' ? '感到兴奋的' : '桥是被建造的', active: s.id === 'part-bridge' },
                 ],
                 footer: m(s, 'rule'),
               },
             }),
             buildFormula: (s) => [
               line(kw('activeOrOngoing'), op(' → '), val('V-ing')),
-              line(kw('passiveOrDone'), op(' → '), val('V-ed')),
+              line(kw('passiveOrDone'), op(' → '), val('V₃')),
               line(kw('example'), op(' → '), val(s.targetSentence)),
             ],
             buildBreakdown: (s) => [
@@ -1856,10 +1863,13 @@ export const CHAPTERS: Chapter[] = [
             buildStage: (s) => ({
               mode: 'strip',
               badge: '主被动与动名词词块',
-              slots: [
+              slots: s.id === 'part-interest' ? [
+                { id: 'cause', label: '引起感受', value: 'The story is exciting.', highlight: 'teal' },
+                { id: 'feeling', label: '体验感受', value: 'We feel excited.', highlight: 'coral' },
+              ] : [
                 { id: 'n', label: '被修饰词', value: m(s, 'headNoun'), raised: true, highlight: 'teal' },
                 { id: 'p', label: '分词', value: m(s, 'participle').split('/')[0].trim(), raised: true, highlight: 'coral', pin: m(s, 'rule').slice(0, 14) },
-                { id: 'g', label: '动名词对照', value: m(s, 'gerundExample').slice(0, 20), raised: false },
+                { id: 'g', label: '动名词对照', value: m(s, 'gerundExample').split(' (')[0], raised: false },
               ],
             }),
             buildFormula: (s) => [
@@ -1879,13 +1889,13 @@ export const CHAPTERS: Chapter[] = [
         slug: 'absolute-construction',
         level: 'advanced',
         title: '分词状语与独立主格结构',
-        subtitle: '逻辑主语一致检验与 S₁ + V-ing/V-ed 独立主格',
+        subtitle: '逻辑主语一致检验与 S₁ + V-ing/V₃ 独立主格',
         sampleIds: ['abs-seen', 'abs-weather'],
         steps: [
           {
             shortLabel: '逻辑主语一致',
             tag: 'Step 1 · Subject Alignment',
-            title: '分词作状语，逻辑主语必须等于主句主语！',
+            title: '没有明示主语的分词状语通常与主句共用主语',
             paragraphs: [
               '句首分词短语（如 <span class="inline-en">Seen from the hill, ...</span>）省去了自身主语，默认由<strong>主句主语</strong>充当其动作发出者或承受者。',
               '如果两者不一致，就会产生严重的“悬垂分词”语法错误！',
@@ -1912,8 +1922,8 @@ export const CHAPTERS: Chapter[] = [
             }),
             buildFormula: (s) => [
               line(kw('checkSubject'), op('('), val(m(s, 'subPart')), op(', '), val(m(s, 'mainS')), op(')') ),
-              line(kw('if '), plain('sameSubject'), op(' → '), plain('drop sub-subject (V-ing / V-ed)')),
-              line(kw('if '), plain('diffSubject'), op(' → '), val('keep S₁ + V-ing/V-ed (独立主格)')),
+              line(kw('if '), plain('sameSubject'), op(' → '), plain('drop sub-subject (V-ing / V₃)')),
+              line(kw('if '), plain('diffSubject'), op(' → '), val('keep S₁ + V-ing/V₃ (独立主格)')),
             ],
             buildBreakdown: (s) => [
               { key: '状语结构', value: m(s, 'subPart'), highlight: true },
@@ -1945,7 +1955,7 @@ export const CHAPTERS: Chapter[] = [
               },
             }),
             buildFormula: (s) => [
-              line(kw('absolute'), op(' = '), plain('[with] + Noun₁ + V-ing / V-ed / Adj.')),
+              line(kw('absolute'), op(' = '), plain('[with] + Noun₁ + V-ing / V₃ / Adj.')),
               line(kw('sentence'), op(' → '), val(s.targetSentence)),
               line(com(`// ${s.meaningZh}`)),
             ],
@@ -1969,16 +1979,16 @@ export const CHAPTERS: Chapter[] = [
       {
         slug: 'subjunctive-if',
         level: 'advanced',
-        title: 'If 虚拟条件句三套时态倒退',
-        subtitle: '真实条件 vs 与现在/过去/将来事实相反的时态倒退',
+        title: 'if 条件句与假设时间',
+        subtitle: '真实条件 vs 非真实假设与不同时间的表达',
         sampleIds: ['sub-now', 'sub-past'],
         steps: [
           {
-            shortLabel: '时态倒退一格',
+            shortLabel: '过去形式与假设',
             tag: 'Step 1 · Tense Backshift',
-            title: '表达“非真实假设”，动词形态统一向过去退一格',
+            title: '过去形式也可以表达假设的距离',
             paragraphs: [
-              '英语用“时态往回退一格”来暗示“这只是假设，并非事实”。',
+              '说话人觉得事情不太可能，或设想与事实不同的情况时，过去形式可以表示这种距离，并不一定表示过去时间。',
               '与<strong>现在</strong>事实相反 → 退至<span class="inline-coral">一般过去 (did / were)</span>；与<strong>过去</strong>事实相反 → 退至<span class="inline-coral">过去完成 (had done)</span>！',
             ],
             activeLines: [1, 2],
@@ -1988,10 +1998,10 @@ export const CHAPTERS: Chapter[] = [
               matrix: {
                 title: 'If 条件句四级对比矩阵（0/1 真实 vs 2/3 虚拟）',
                 tiles: [
-                  { endings: '真实条件 (Type 1)', target: 'If + V₁, will + V₁', example: 'If it rains, I will stay.', active: false, tag: '可能实现' },
-                  { endings: '与现在相反 (Type 2)', target: 'If + were/did, would + V₁', example: 'If I were a bird, I would fly.', active: s.id === 'sub-now', tag: '退一格' },
-                  { endings: '与过去相反 (Type 3)', target: 'If + had V₃, would have V₃', example: 'If you had asked, I would have helped.', active: s.id === 'sub-past', tag: '退至过去完成' },
-                  { endings: '与将来相反 (万一)', target: 'If + were to / should V₁, would V₁', example: 'If it should rain, we would cancel.', active: false, tag: '极小概率' },
+                  { endings: '真实条件 (Type 1)', target: 'If + S + 现在时, S + will do', example: 'If it rains, I will stay.', active: false, tag: '可能实现' },
+                  { endings: '与现在相反 (Type 2)', target: 'If + S + 过去式, S + would do', example: 'If I were a bird, I would fly.', active: s.id === 'sub-now', tag: '退一格' },
+                  { endings: '与过去相反 (Type 3)', target: 'If + S + had V₃, S + would have V₃', example: 'If you had asked, I would have helped.', active: s.id === 'sub-past', tag: '退至过去完成' },
+                  { endings: '较远的将来假设', target: 'If + S + were to do, S + would do', example: 'If it were to rain, we would cancel.', active: false, tag: '较远假设' },
                 ],
               },
             }),
@@ -2007,11 +2017,11 @@ export const CHAPTERS: Chapter[] = [
             ],
           },
           {
-            shortLabel: 'were 统一原则',
+            shortLabel: '假设中的 were',
             tag: 'Step 2 · Always Were',
-            title: 'be 动词在虚拟条件句中统一用 were',
+            title: '假设中的 were 和 was',
             paragraphs: [
-              '不论主语是 I、he 还是 she，只要表达与现在事实相反的虚拟条件（<span class="inline-coral">If I were you...</span>），标准语法统一使用 <span class="inline-coral">were</span>。',
+              '正式的非真实假设中，各人称都可以用 were，如 If I were you。口语中 I、he、she 等也常搭配 was。If he was at home yesterday 则还可能是在核实真实的过去情况。',
             ],
             activeLines: [2, 3],
             buildStage: (s) => ({
@@ -2022,7 +2032,7 @@ export const CHAPTERS: Chapter[] = [
                 { id: 'sub', label: '从句动词', value: s.id === 'sub-now' ? 'were / did' : 'had V₃', raised: true, highlight: 'coral', pin: m(s, 'timeRef') },
                 { id: 'main', label: '主句助动词', value: s.id === 'sub-now' ? 'would + V₁' : 'would have V₃', raised: true, highlight: 'teal' },
               ],
-              arrow: { from: 1, to: 2, label: '前后时间严格联动' },
+              arrow: { from: 1, to: 2, label: '分别判断条件和结果的时间' },
             }),
             buildFormula: (s) => [
               line(kw('fact'), op(' = '), val(s.baseSentence)),
@@ -2049,7 +2059,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 1 · Omitting If',
             title: '把 were / had / should 推至句首，删掉 if',
             paragraphs: [
-              '当虚拟条件从句中含有 <span class="inline-coral">were</span>、<span class="inline-coral">had</span> 或 <span class="inline-coral">should</span> 时，可以直接删除 <span class="inline-en">if</span>，并把这三个词提到主语前面构成倒装！',
+              '正式表达可用 Had I known、Were I you 或 Should you need help 开头。这里 had 是过去完成时助动词，不能把表示“拥有”的 had 任意提前。',
             ],
             activeLines: [1, 2],
             buildStage: (s) => ({
@@ -2120,7 +2130,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 1 · Should-Subjunctive',
             title: '表示“建议 / 命令 / 要求”，从句用 (should) + 动词原形',
             paragraphs: [
-              '在 <span class="inline-coral">suggest, insist, demand, order, recommend</span> 引导的宾语从句中，谓语动词永远用 <span class="inline-coral">(should) + V₁</span>（即使主语是 he/she 也用原形！）。',
+              '表示建议或要求时，that 从句可用动词原形，如 I suggest that he leave. 英式英语中也常用 should leave。表示暗示、陈述事实时要根据实际时间选动词形式。',
             ],
             activeLines: [1, 2],
             buildStage: (s) => ({
@@ -2231,10 +2241,10 @@ export const CHAPTERS: Chapter[] = [
           {
             shortLabel: '两大倒装禁区',
             tag: 'Step 2 · Exceptions',
-            title: 'Only + 主语不倒装；完全倒装主语不能是代词',
+            title: 'only 修饰主语和 here 后接代词的情况',
             paragraphs: [
               '① <span class="inline-en">Only you can help me.</span> 这里的 Only 修饰主语 you（不是状语），故<strong>不倒装</strong>。',
-              '② <span class="inline-en">Here comes the bus!</span> 是完全倒装，但主语若是代词（he / it）则绝对不倒装：<span class="inline-coral">Here it comes!</span>',
+              '② 表示某人或某物来了，名词作主语可说 Here comes the bus! 换成人称代词通常说 Here it comes!',
             ],
             activeLines: [3],
             buildStage: (s) => ({
@@ -2265,25 +2275,29 @@ export const CHAPTERS: Chapter[] = [
         slug: 'cleft-agreement',
         level: 'advanced',
         title: '强调句判定与主谓一致疑难',
-        subtitle: 'It is...that... 删去检验法 与 就远/就近主谓一致',
+        subtitle: '强调结构还原与主谓一致',
         sampleIds: ['cleft-it', 'cleft-agree'],
         steps: [
           {
             shortLabel: '强调句 vs 主语从句',
             tag: 'Step 1 · Deletion Test',
-            title: '删掉 It is/was 与 that/who，能成句就是强调句！',
+            title: '还原基本句，判断强调焦点',
             paragraphs: [
               '<span class="inline-coral">It is/was + 被强调部分 + that/who + 剩余部分</span> 可以强调主语、宾语或状语（不能强调谓语动词）。',
-              '如何与主语从句区分？把外框 <span class="inline-en">It is/was ... that/who</span> 剥掉，如果剩下词能拼成完整正确的句子，就是强调句！',
+              '先把强调部分放回它在基本句中的位置，查看能否恢复原意。如 It was the key that I lost. 还原为 I lost the key. 对比 It is clear that he left.，clear 表示评价，不能照此还原。',
             ],
             activeLines: [1, 2],
             buildStage: (s) => ({
               mode: 'strip',
               badge: `结构拆解 · ${m(s, 'frame')}`,
-              slots: [
-                { id: 'it', label: '框架头', value: m(s, 'frame').split(' ')[0] + '...', raised: true, highlight: 'dark' },
+              slots: s.id === 'cleft-agree' ? [
+                { id: 'subject', label: '主语', value: 'The teacher', raised: true },
+                { id: 'aside', label: '附加成分', value: 'as well as the students' },
+                { id: 'verb', label: '系表结构', value: 'is excited', highlight: 'coral' },
+              ] : [
+                { id: 'it', label: '强调框架', value: 'It was', raised: true, highlight: 'dark' },
                 { id: 'foc', label: '焦点核心', value: m(s, 'focused'), raised: true, highlight: 'coral', pin: '被聚焦/主语' },
-                { id: 'rest', label: '后续成分', value: m(s, 'rest'), raised: true, highlight: 'teal' },
+                { id: 'rest', label: '后续成分', value: 'who ' + m(s, 'rest'), raised: true, highlight: 'teal' },
               ],
             }),
             buildFormula: (s) => [
@@ -2298,13 +2312,13 @@ export const CHAPTERS: Chapter[] = [
             ],
           },
           {
-            shortLabel: '就远 vs 就近原则',
+            shortLabel: '附加成分与并列选项',
             tag: 'Step 2 · Agreement Rules',
-            title: '主谓一致：看前面“就远”还是看后面“就近”',
+            title: '主谓一致要先找主语的中心词',
             paragraphs: [
-              '当主语出现连词连接两项时：',
+              '先区分主语的中心词与附加成分，再看是否为并列选项。',
               '① <span class="inline-coral">with / as well as / together with</span> 是介词插入语，遵循<strong>就远原则</strong>（看最前面的主语）。',
-              '② <span class="inline-teal">not only...but also / neither...nor / either...or</span> 遵循<strong>就近原则</strong>（看紧挨着动词的后一项）。',
+              '② neither … nor、either … or 连接单复数不同的主语时，谓语常与靠近它的那一项一致。若搭配生硬，可以重排或拆句。',
             ],
             activeLines: [3],
             buildStage: (s) => ({
@@ -2313,7 +2327,7 @@ export const CHAPTERS: Chapter[] = [
               matrix: {
                 title: '两大高阶句法判别卡片',
                 tiles: [
-                  { endings: 'It is/was ... that/who', target: '删框成句 = 强调句', example: 'It was Tom who broke the cup.', active: s.id === 'cleft-it', tag: '强调句' },
+                  { endings: 'It is/was ... that/who', target: '把焦点放回基本句', example: 'It was Tom who broke the cup.', active: s.id === 'cleft-it', tag: '强调句' },
                   { endings: 'A + as well as / with + B', target: '谓语随 A (就远原则)', example: 'The teacher, as well as students, is...', active: s.id === 'cleft-agree', tag: '就远' },
                   { endings: 'neither A nor B / not only A but also B', target: '谓语随 B (就近原则)', example: 'Neither he nor I am wrong.', active: false, tag: '就近' },
                   { endings: 'the number of vs a number of', target: 'the → 单数 | a → 复数', example: 'The number of students is 40.', active: false, tag: '高频考点' },
@@ -2345,7 +2359,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 1 · Find Trunk',
             title: '绕开修饰层，直取主句主谓宾 (S + V + C/O)',
             paragraphs: [
-              '阅读学术或外刊长难句时，切忌从左到右逐词硬译。第一步先划掉介词短语、插入语和从句引导词，锁定句子唯一的主干谓语 <span class="inline-coral">V</span>。',
+              '先标记各分句中的限定动词，暂时放下插入语和修饰部分，再找主句的主语与谓语。注意保留并列谓语和结构必需的补语。',
             ],
             activeLines: [1],
             buildStage: (s) => ({
@@ -2385,7 +2399,7 @@ export const CHAPTERS: Chapter[] = [
                   { id: 'tv', role: '主干 V', text: m(s, 'trunkV') },
                   { id: 'tc', role: '主干 C/O', text: m(s, 'trunkC') },
                 ],
-                connector: s.id === 'long-1' ? 'that / -ing' : 'that / what',
+                connector: s.id === 'long-1' ? 'that / V₃' : 'that / what',
                 subClause: {
                   attachToIndex: 0,
                   label: '嵌套修饰层',
@@ -2413,7 +2427,7 @@ export const CHAPTERS: Chapter[] = [
             tag: 'Step 3 · Full Synthesis',
             title: '先主干后分支，精准重构语义',
             paragraphs: [
-              '恭喜你打通了从初级词法到高级长难句的全部 27 课！现在你可以将主干与修饰层有机融合，顺畅阅读任何英语长难句。',
+              '回到完整句子，核对每个修饰语指向谁、每个动作的主语是谁，再用自己的话概括。',
             ],
             activeLines: [1, 2, 3],
             buildStage: (s) => ({
@@ -2443,6 +2457,18 @@ export const CHAPTERS: Chapter[] = [
     ],
   },
 ];
+
+const originals = new Map(ORIGINAL_CHAPTERS.flatMap((ch) => ch.lessons.map((l) => [l.slug, l] as const)));
+
+export const CHAPTERS: Chapter[] = SYLLABUS.map(({ id, number, stage, level, zh, en, lessons }) => ({
+  id, number, stage, level, title: zh, titleEn: en,
+  lessons: lessons.map((unit) => {
+    if (typeof unit !== 'string') return contrastLesson(unit, level, 'zh');
+    const lesson = originals.get(unit);
+    if (!lesson) throw new Error('Unknown lesson: ' + unit);
+    return { ...lesson, level };
+  }),
+}));
 
 export const ALL_LESSONS: Lesson[] = CHAPTERS.flatMap((c) => c.lessons);
 

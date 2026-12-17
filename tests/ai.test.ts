@@ -15,8 +15,8 @@ describe('Syntax Lab CPA client & prompt engineering', () => {
     );
   });
 
-  test('all 9 curriculum chapters have dedicated chapter prompts and zh/en quick prompts', () => {
-    expect(CHAPTERS.length).toBe(9);
+  test('all curriculum chapters have dedicated chapter prompts and zh/en quick prompts', () => {
+    expect(CHAPTERS.length).toBe(50);
     for (const ch of CHAPTERS) {
       expect(CHAPTER_PROMPTS[ch.id]).toBeDefined();
       expect(CHAPTER_PROMPTS[ch.id].length).toBeGreaterThan(40);
@@ -27,7 +27,7 @@ describe('Syntax Lab CPA client & prompt engineering', () => {
     expect(getQuickPrompts('ch01', 'tenses', 'en').length).toBeGreaterThan(0);
   });
 
-  test('buildTutorSystemPrompt injects grammar level, chapter rules, sample breakdown, and extra context', () => {
+  test('buildTutorSystemPrompt injects grammar level, chapter rules, sample breakdown, and keeps client context outside the system role', () => {
     const prompt = buildTutorSystemPrompt({
       page: 'learn',
       lessonSlug: 'present-perfect',
@@ -43,10 +43,10 @@ describe('Syntax Lab CPA client & prompt engineering', () => {
       messages: [{ role: 'user', content: '为什么不能用 have finished yesterday？' }],
     });
 
-    expect(prompt).toContain('ch04');
+    expect(prompt).toContain('ch22');
     expect(prompt).toContain('intermediate');
     expect(prompt).toContain('I have already finished the task.');
-    expect(prompt).toContain('用户作答：have');
+    expect(prompt).not.toContain('I ___ finished it yesterday.');
   });
 });
 

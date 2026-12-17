@@ -1,7 +1,7 @@
 import { UI_STRINGS } from '../i18n';
 import type { Lang } from '../types';
 import { escapeHtml } from '../utils/html';
-import type { PracticeQuestion } from './modals';
+import type { PracticeQuestion } from '../practice';
 
 export const CHALLENGE_DURATION_SEC = 60;
 

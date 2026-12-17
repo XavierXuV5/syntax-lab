@@ -1,3 +1,4 @@
+import { chapterTitle, localizeLesson } from '../src/data/englishLessons';
 import { describe, expect, test } from 'bun:test';
 import { ALL_LESSONS, CHAPTERS, findLesson, getSample } from '../src/data/curriculum';
 import { GRAMMAR_SAMPLES } from '../src/data/grammarSamples';
@@ -7,8 +8,8 @@ import { TENSE_ASPECTS, TENSE_MATRIX, TENSE_TIMES, getTenseCell } from '../src/d
 import {
   createPracticeQuestion,
   isPracticeInputCorrect,
-  renderFinderResults,
-} from '../src/components/modals';
+} from '../src/practice';
+import { renderFinderResults } from '../src/components/modals';
 import { renderTenseMatrixPageHtml } from '../src/components/tenseMatrixPage';
 import { renderPracticePageHtml } from '../src/components/practicePage';
 import { renderChartContentHtml, renderChartPageHtml } from '../src/components/chartPage';
@@ -16,16 +17,17 @@ import { renderChallengePageHtml } from '../src/components/challengePage';
 import { escapeHtml } from '../src/utils/html';
 
 describe('Curriculum & grammar sample integrity', () => {
-  test('has 9 chapters and 27 lessons evenly distributed across beginner, intermediate, advanced', () => {
-    expect(CHAPTERS.length).toBe(9);
-    expect(ALL_LESSONS.length).toBe(27);
-
-    const beginner = ALL_LESSONS.filter((l) => l.level === 'beginner');
-    const intermediate = ALL_LESSONS.filter((l) => l.level === 'intermediate');
-    const advanced = ALL_LESSONS.filter((l) => l.level === 'advanced');
-    expect(beginner.length).toBe(9);
-    expect(intermediate.length).toBe(9);
-    expect(advanced.length).toBe(9);
+  test('six ordered stages, 50 chapters and unique stable lesson links', () => {
+    expect(CHAPTERS).toHaveLength(50);
+    expect(ALL_LESSONS).toHaveLength(105);
+    expect(new Set(ALL_LESSONS.map((l) => l.slug)).size).toBe(ALL_LESSONS.length);
+    expect(new Set(ALL_LESSONS.flatMap((l) => l.sampleIds))).toEqual(new Set(Object.keys(GRAMMAR_SAMPLES)));
+    expect(Array.from(new Set(CHAPTERS.map((c) => c.stage)))).toEqual([0, 1, 2, 3, 4, 5]);
+    CHAPTERS.forEach((ch, i) => {
+      expect(ch.id).toBe('ch' + String(i + 1).padStart(2, '0'));
+      expect(ch.lessons.length).toBeGreaterThanOrEqual(2);
+      for (const lesson of ch.lessons) expect(lesson.level).toBe(ch.level);
+    });
   });
 
   test('every lesson resolves valid samples and builds stage/formula/breakdown cleanly without undefined', () => {
@@ -155,7 +157,7 @@ describe('Practice bank, grading & UI view renderers', () => {
       { speaker: '', chevRight: '' }
     );
     expect(tenseHtml).toContain('tense-page');
-    expect(tenseHtml).toContain('have/has + V-ed');
+    expect(tenseHtml).toContain('have/has + V₃');
 
     const q = createPracticeQuestion('en');
     const practiceHtml = renderPracticePageHtml(
@@ -163,6 +165,8 @@ describe('Practice bank, grading & UI view renderers', () => {
         mode: 'choice',
         levelFilter: 'all',
         topicFilter: 'all',
+        reviewMode: 'all',
+        progress: {},
         question: q,
         answered: null,
         isCorrect: false,
@@ -206,4 +210,21 @@ describe('Practice bank, grading & UI view renderers', () => {
     const finderHtml = renderFinderResults('虚拟', 'zh');
     expect(finderHtml).toContain('subjunctive-if');
   });
+});
+
+test('English lessons have a title, explanation and example for each step', () => {
+  for (const chapter of CHAPTERS) {
+    expect(chapterTitle(chapter, 'en')).not.toMatch(/\p{Script=Han}/u);
+    for (const lesson of chapter.lessons) {
+      const localized = localizeLesson(lesson, 'en');
+      expect(localized.title).not.toMatch(/\p{Script=Han}/u);
+      for (const step of localized.steps) {
+        expect(['Example', 'Compare']).toContain(step.note?.label);
+        expect(step.note?.text.length).toBeGreaterThan(0);
+        expect(step.paragraphs[0].length).toBeGreaterThan(20);
+        expect(step.title + step.paragraphs[0] + step.note?.text).not.toMatch(/\p{Script=Han}/u);
+      }
+    }
+  }
+  expect(renderFinderResults('passive', 'en')).toContain('Passive voice');
 });

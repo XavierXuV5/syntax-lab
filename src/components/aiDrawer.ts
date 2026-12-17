@@ -1,3 +1,4 @@
+import { lessonTitle } from '../data/englishLessons';
 import { getQuickPrompts } from '../data/aiQuickPrompts';
 import { findLesson, getSample } from '../data/curriculum';
 import { UI_STRINGS } from '../i18n';
@@ -84,7 +85,7 @@ function saveSessionAccessCode(code: string): void {
 
 export interface AiDrawerController {
   mount(root: HTMLElement): void;
-  open(options?: { prompt?: string; extraContext?: AiExtraContext }): void;
+  open(options?: { prompt?: string }): void;
   close(): void;
   isOpen(): boolean;
   syncContext(): void;
@@ -103,13 +104,7 @@ export function createAiDrawerController(
   let messages: AiChatMessage[] = [];
   let isStreaming = false;
   let errorText = '';
-  let pendingExtra: AiExtraContext | undefined;
   let abortCtrl: AbortController | null = null;
-
-  function currentCtx(): AiDrawerContextSnapshot {
-    const snap = getContext();
-    return pendingExtra ? { ...snap, extraContext: pendingExtra } : snap;
-  }
 
   async function ensureConfig(force = false): Promise<void> {
     if ((config && !force) || configLoading) return;
@@ -132,7 +127,7 @@ export function createAiDrawerController(
 
   function renderHeader(): void {
     if (!hostEl) return;
-    const ctx = currentCtx();
+    const ctx = getContext();
     const t = UI_STRINGS[ctx.lang];
     const { chapter, lesson } = findLesson(ctx.lessonSlug);
     const sample = getSample(ctx.sampleId);
@@ -145,7 +140,7 @@ export function createAiDrawerController(
       badgeEl.textContent =
         ctx.page === 'practice' && ctx.extraContext?.questionPrompt
           ? `${t.navPractice} · ${ctx.extraContext.questionPrompt}`
-          : t.aiContextBadge(`Ch${chapter.number}`, lesson.title, sample.title);
+          : t.aiContextBadge(`Ch${chapter.number}`, lessonTitle(lesson, ctx.lang), sample.title);
     }
 
     const clearBtn = hostEl.querySelector<HTMLElement>('#aiClearBtn');
@@ -156,7 +151,7 @@ export function createAiDrawerController(
     if (!hostEl) return;
     const bodyEl = hostEl.querySelector<HTMLElement>('#aiMessagesWrap');
     if (!bodyEl) return;
-    const ctx = currentCtx();
+    const ctx = getContext();
     const t = UI_STRINGS[ctx.lang];
     const { chapter } = findLesson(ctx.lessonSlug);
 
@@ -233,7 +228,7 @@ export function createAiDrawerController(
 
   function renderFooter(): void {
     if (!hostEl) return;
-    const ctx = currentCtx();
+    const ctx = getContext();
     const t = UI_STRINGS[ctx.lang];
     const input = hostEl.querySelector<HTMLTextAreaElement>('#aiChatInput');
     const sendBtn = hostEl.querySelector<HTMLButtonElement>('#aiSendBtn');
@@ -266,7 +261,7 @@ export function createAiDrawerController(
   async function sendQuestion(rawText: string): Promise<void> {
     const text = rawText.trim();
     if (!text || isStreaming) return;
-    const ctx = currentCtx();
+    const ctx = getContext();
     const t = UI_STRINGS[ctx.lang];
 
     if (config && !config.enabled) return;
@@ -294,7 +289,9 @@ export function createAiDrawerController(
         headers['X-Access-Code'] = accessCode;
       }
 
-      const payloadMessages = messages.slice(0, -1);
+      const payloadMessages = messages.slice(-17, -1).map(({ role, content }) => ({
+        role, content: content.slice(0, 2000),
+      }));
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers,
@@ -317,7 +314,7 @@ export function createAiDrawerController(
           errorText =
             errJson.error === 'INVALID_ACCESS_CODE' ? t.aiAccessCodeInvalid : t.aiAccessCodePlaceholder;
         } else {
-          errorText = t.aiErrorGeneric;
+          errorText = res.status === 429 ? t.aiRateLimited : t.aiErrorGeneric;
         }
         messages.pop();
         messages.pop();
@@ -379,7 +376,7 @@ export function createAiDrawerController(
   return {
     mount(root: HTMLElement): void {
       hostEl = root;
-      const ctx = currentCtx();
+      const ctx = getContext();
       const t = UI_STRINGS[ctx.lang];
 
       root.innerHTML = `
@@ -424,7 +421,6 @@ export function createAiDrawerController(
           abortCtrl?.abort();
           messages = [];
           errorText = '';
-          pendingExtra = undefined;
           render();
           return;
         }
@@ -531,11 +527,8 @@ export function createAiDrawerController(
       render();
     },
 
-    open(options?: { prompt?: string; extraContext?: AiExtraContext }): void {
+    open(options?: { prompt?: string }): void {
       opened = true;
-      if (options?.extraContext) {
-        pendingExtra = options.extraContext;
-      }
       render();
       void ensureConfig().then(() => {
         if (options?.prompt && config?.enabled && !needsCodePrompt) {
@@ -557,9 +550,6 @@ export function createAiDrawerController(
 
     syncContext(): void {
       if (!hostEl) return;
-      if (getContext().page !== 'practice') {
-        pendingExtra = undefined;
-      }
       renderHeader();
       if (messages.length === 0) renderBody();
       renderFooter();

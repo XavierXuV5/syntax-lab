@@ -10,12 +10,16 @@ declare module 'node:http' {
   export interface ServerResponse {
     statusCode: number;
     writableEnded: boolean;
+    headersSent: boolean;
+    on(event: 'close', listener: () => void): this;
+    destroy(): void;
     setHeader(name: string, value: string): void;
     write(chunk: Uint8Array | string): boolean;
     end(chunk?: Uint8Array | string): void;
   }
 
   export interface Server {
+    address(): { port: number } | string | null;
     listen(port: number, host: string, cb?: () => void): this;
   }
 
@@ -24,7 +28,14 @@ declare module 'node:http' {
   ): Server;
 }
 
+declare module 'node:stream' {
+  export const Readable: {
+    toWeb(req: import('node:http').IncomingMessage): ReadableStream<Uint8Array>;
+  };
+}
+
 declare module 'node:fs/promises' {
+  export function writeFile(path: string, data: string): Promise<void>;
   export function readFile(path: string): Promise<Uint8Array>;
   export function readFile(path: string, encoding: 'utf8'): Promise<string>;
   export function stat(path: string): Promise<{ isFile(): boolean }>;

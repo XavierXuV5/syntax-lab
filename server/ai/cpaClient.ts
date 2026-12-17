@@ -69,7 +69,8 @@ export async function requestCpaChatStream(
   const timer = setTimeout(() => controller.abort(), config.timeoutMs);
 
   const onOuterAbort = () => controller.abort();
-  outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
+  if (outerSignal?.aborted) controller.abort();
+  else outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
 
   try {
     const upstreamRes = await fetch(`${base}/chat/completions`, {

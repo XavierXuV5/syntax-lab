@@ -11,6 +11,35 @@ const DEFAULT_FALLBACK_MODEL = 'gemini-4-hydrogen-xhigh';
 const MODEL_CACHE_TTL_MS = 60_000;
 const MAX_MESSAGE_CHARS = 2000;
 const MAX_TOTAL_CHARS = 12000;
+const MAX_REQUEST_BYTES = 64 * 1024;
+const requestTimes: number[] = [];
+
+function reserveRequest(limit: number, now = Date.now()): boolean {
+  while (requestTimes.length && requestTimes[0] <= now - 60_000) requestTimes.shift();
+  if (requestTimes.length >= limit) return false;
+  requestTimes.push(now);
+  return true;
+}
+
+async function readPayload(request: Request): Promise<string | null> {
+  if (Number(request.headers.get('content-length')) > MAX_REQUEST_BYTES) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      total += value.byteLength;
+      if (total > MAX_REQUEST_BYTES) return null;
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 let cachedModels: { key: string; expiresAt: number; models: string[] } | null = null;
 
@@ -203,7 +232,9 @@ export async function handleAiChat(request: Request, env?: EnvMap): Promise<Resp
 
   let body: AiChatRequestBody;
   try {
-    body = (await request.json()) as AiChatRequestBody;
+    const payload = await readPayload(request);
+    if (payload === null) return jsonResponse({ error: 'REQUEST_TOO_LARGE' }, 413);
+    body = JSON.parse(payload) as AiChatRequestBody;
   } catch {
     return jsonResponse({ error: 'INVALID_JSON', message: 'Request body must be valid JSON.' }, 400);
   }
@@ -220,19 +251,31 @@ export async function handleAiChat(request: Request, env?: EnvMap): Promise<Resp
     );
   }
 
+  const limit = parsePositiveInt(readEnv('AI_REQUESTS_PER_MINUTE', env), 60);
+  if (!reserveRequest(limit)) return jsonResponse({ error: 'RATE_LIMITED' }, 429);
   const resolvedModel = await resolveServerModel(cfg);
 
   const safeBody: AiChatRequestBody = {
-    page: body.page || 'learn',
+    page: ['learn', 'practice', 'tenses', 'challenge', 'chart'].includes(body.page) ? body.page : 'learn',
     lessonSlug: typeof body.lessonSlug === 'string' ? body.lessonSlug : 'nouns-articles',
     stepIndex: typeof body.stepIndex === 'number' ? body.stepIndex : 0,
     sampleId: typeof body.sampleId === 'string' ? body.sampleId : undefined,
     lang: body.lang === 'en' ? 'en' : 'zh',
-    extraContext: body.extraContext,
     messages: sanitizedMessages,
   };
 
   const systemPrompt = buildTutorSystemPrompt(safeBody);
+  // Client-supplied context belongs to the user message, never the system instructions.
+  const extra = body.extraContext;
+  if (extra && typeof extra === 'object') {
+    const context = Object.fromEntries(
+      (['level', 'questionPrompt', 'userAnswer', 'correctAnswer', 'tenseCoord', 'tenseFormula'] as const)
+        .filter((key) => typeof extra[key] === 'string')
+        .map((key) => [key, extra[key]!.slice(0, 500)])
+    );
+    const last = sanitizedMessages[sanitizedMessages.length - 1];
+    last.content = 'Page context: ' + JSON.stringify(context) + '\n' + last.content;
+  }
   const upstreamMessages = [{ role: 'system' as const, content: systemPrompt }, ...sanitizedMessages];
 
   const primaryRes = await requestCpaChatStream(

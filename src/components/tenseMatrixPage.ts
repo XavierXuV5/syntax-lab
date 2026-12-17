@@ -1,3 +1,4 @@
+import { lessonTitle } from '../data/englishLessons';
 import { findLesson } from '../data/curriculum';
 import {
   TENSE_ASPECTS,
@@ -191,7 +192,7 @@ export function renderTenseMatrixPageHtml(
             </div>
 
             <button class="btn btn--primary gx-jump-btn" type="button" data-jump-slug="${escapeHtml(selected.lessonSlug)}">
-              <span>${escapeHtml(t.tenseJumpLesson(lesson.title))}</span>
+              <span>${escapeHtml(t.tenseJumpLesson(lessonTitle(lesson, lang)))}</span>
               ${icons.chevRight}
             </button>
           </section>

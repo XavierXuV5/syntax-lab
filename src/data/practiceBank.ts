@@ -1,3 +1,5 @@
+import { CONTRASTS, COURSE_LEVELS } from './course';
+import { LESSON_EXERCISES } from './lessonExercises';
 import type { GrammarLevel, GrammarTopic } from '../types';
 
 export interface PracticeBankItem {
@@ -11,6 +13,7 @@ export interface PracticeBankItem {
   hintEn: string;
   answer: string;
   acceptedAliases?: string[];
+  wordBank?: boolean;
   distractors: [string, string, string];
   focusLabelZh: string;
   focusLabelEn: string;
@@ -18,7 +21,7 @@ export interface PracticeBankItem {
   explanationEn: string;
 }
 
-export const PRACTICE_BANK: PracticeBankItem[] = [
+const originalQuestions: PracticeBankItem[] = [
   // Beginner - Foundation
   {
     id: 'q-art-hour',
@@ -30,7 +33,7 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     hintZh: '请等待一个小时后再查看结果。（注意读音首音素）',
     hintEn: 'Choose the right indefinite article based on pronunciation.',
     answer: 'an',
-    distractors: ['a', 'the', '∅ (zero article)'],
+    distractors: ['a', 'many', 'these'],
     focusLabelZh: '冠词听音辨析',
     focusLabelEn: 'Articles (a/an)',
     explanationZh: 'hour 中的 h 不发音，实际以元音音素 /aʊ/ 开头，因此用 an hour。',
@@ -73,16 +76,16 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     level: 'beginner',
     topic: 'foundation',
     lessonSlug: 'be-there-be',
-    prompt: 'There ___ a pen and two notebooks on the desk.',
-    fullTemplate: 'There ___ a pen and two notebooks on the desk.',
-    hintZh: '桌子上有一支钢笔和两个笔记本。（注意就近原则）',
-    hintEn: 'Apply the proximity agreement rule for There be.',
+    prompt: 'There ___ one pen on the desk right now.',
+    fullTemplate: 'There ___ one pen on the desk right now.',
+    hintZh: '现在桌上有一支笔。',
+    hintEn: 'Use the simple present of be.',
     answer: 'is',
     distractors: ['are', 'have', 'were'],
-    focusLabelZh: 'There be 就近原则',
+    focusLabelZh: '存在句的单数形式',
     focusLabelEn: 'There be Agreement',
-    explanationZh: 'There be 句型遵循就近原则，紧邻 be 的名词是单数 a pen，故用 is。',
-    explanationEn: 'Under proximity agreement, the nearest noun "a pen" is singular, taking "is".',
+    explanationZh: 'one pen 是单数，描述现在的情况，用 There is。',
+    explanationEn: 'One pen is singular. Use there is for the present situation.',
   },
   {
     id: 'q-aux-does',
@@ -107,11 +110,11 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     lessonSlug: 'questions-negatives',
     prompt: 'He ___ like spicy food at all.',
     fullTemplate: 'He ___ like spicy food at all.',
-    hintZh: '他一点也不喜欢辛辣食物。（否定形式）',
+    hintZh: '用一般现在时表示他一点也不喜欢辛辣食物。',
     hintEn: 'Negative form for 3rd-person singular in Present Simple.',
     answer: "doesn't",
     acceptedAliases: ['does not'],
-    distractors: ["don't", "isn't", "didn't"],
+    distractors: ["don't", "isn't", "doesn't to"],
     focusLabelZh: '一般现在时否定',
     focusLabelEn: 'Present Simple Negation',
     explanationZh: '主语是第三人称单数 He 且动词为实义动词 like，否定需用 doesn\'t (does not)。',
@@ -164,7 +167,7 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     distractors: ['writed', 'has written', 'writes'],
     focusLabelZh: '一般过去时不规则动词',
     focusLabelEn: 'Past Simple (Irregular)',
-    explanationZh: '有明确过去时间词 yesterday，必须用一般过去时；write 的过去式为 wrote（不可用完成时）。',
+    explanationZh: '本句用一般过去时叙述昨天的写信事件；write 的过去式为 wrote。',
     explanationEn: '"Yesterday" requires Past Simple; the irregular past of "write" is "wrote".',
   },
 
@@ -177,7 +180,7 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     prompt: 'She ___ in Kyoto since 2021.',
     fullTemplate: 'She ___ in Kyoto since 2021.',
     hintZh: '她从 2021 年起就一直住在京都。(live)',
-    hintEn: 'Action continuing from 2021 up to now.',
+    hintEn: 'Use live for an ongoing situation since 2021.',
     answer: 'has lived',
     acceptedAliases: ['has been living'],
     distractors: ['lived', 'have lived', 'is living'],
@@ -196,7 +199,7 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     hintZh: '我们到达车站时，火车就已经开走了。(leave)',
     hintEn: 'Past of the past before "we got to the station".',
     answer: 'had left',
-    distractors: ['has left', 'left', 'was leaving'],
+    distractors: ['has left', 'had leave', 'had leaving'],
     focusLabelZh: '过去完成时（过去的过去）',
     focusLabelEn: 'Past Perfect',
     explanationZh: 'got to the station 是过去参照点，火车开走发生在它之前（过去的过去），故用 had left。',
@@ -210,13 +213,13 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     prompt: 'By next Friday, we ___ all the design drafts.',
     fullTemplate: 'By next Friday, we ___ all the design drafts.',
     hintZh: '到下周五之前，我们将已经完成所有设计稿。(finish)',
-    hintEn: 'Action completed before a future deadline.',
+    hintEn: 'Use the future perfect of finish.',
     answer: 'will have finished',
-    distractors: ['will finish', 'have finished', 'will be finishing'],
+    distractors: ['will have finish', 'will has finished', 'will have finishing'],
     focusLabelZh: '将来完成时 (by + 将来时间)',
     focusLabelEn: 'Future Perfect',
-    explanationZh: '“by + 将来时间点”表示截止到未来某刻已经完成，使用将来完成时 will have + V-ed。',
-    explanationEn: '"By next Friday" marks a future deadline, requiring Future Perfect "will have finished".',
+    explanationZh: '此题练习将来完成时，强调到周五时已经完成。by Friday 也可与其他将来表达搭配。',
+    explanationEn: 'Use will have plus a past participle for the requested future perfect. A deadline alone does not require this form.',
   },
 
   // Intermediate - Voice & Modals
@@ -233,7 +236,7 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     distractors: ['is building', 'is built', 'has been built'],
     focusLabelZh: '现在进行时被动语态',
     focusLabelEn: 'Continuous Passive',
-    explanationZh: '主语 subway line 与 build 是被动关系，且有此刻标志词 at the moment，需用 is being built。',
+    explanationZh: '主语 subway line 与 build 是被动关系，且有此刻常见时间表达 at the moment，需用 is being built。',
     explanationEn: 'Ongoing passive action at this moment uses "is being + past participle".',
   },
   {
@@ -248,7 +251,7 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     answer: "don't have to",
     acceptedAliases: ['do not have to', "needn't", 'need not'],
     distractors: ["mustn't", "can't", "shouldn't"],
-    focusLabelZh: 'mustn\'t vs don\'t have to',
+    focusLabelZh: '义务与必要性',
     focusLabelEn: 'Modal Obligation',
     explanationZh: '“不必”用 don\'t have to 或 needn\'t；mustn\'t 表示“禁止、不准”，语义完全不同。',
     explanationEn: '"Don\'t have to" / "needn\'t" means lack of necessity, whereas "mustn\'t" means prohibition.',
@@ -266,7 +269,7 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     distractors: ['must', 'should have', "can't have"],
     focusLabelZh: '情态动词过去推测',
     focusLabelEn: 'Past Modal Deduction',
-    explanationZh: '空格后已有过去分词 rained，表达对昨晚发生事情的99%肯定推测，用 must have (+ rained)。',
+    explanationZh: '空格后已有过去分词 rained，表达对昨晚发生事情的强烈推测，用 must have (+ rained)。',
     explanationEn: 'Use "must have + past participle" for a near-certain deduction about the past.',
   },
 
@@ -379,13 +382,13 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     lessonSlug: 'subjunctive-if',
     prompt: 'If I ___ you, I would take that opportunity immediately.',
     fullTemplate: 'If I ___ you, I would take that opportunity immediately.',
-    hintZh: '如果我是你，我就会立刻抓住那个机会。（与现在事实相反）',
-    hintEn: 'Counterfactual present conditional with "be".',
+    hintZh: '如果我是你，我就会立刻抓住那个机会。（正式非真实条件句）',
+    hintEn: 'Use formal hypothetical agreement with be.',
     answer: 'were',
-    distractors: ['am', 'would be', 'had been'],
+    distractors: ['am', 'would be', 'be'],
     focusLabelZh: 'If 虚拟条件句（对现在）',
     focusLabelEn: '2nd Conditional (were)',
-    explanationZh: '与现在事实相反的虚拟条件句，be 动词统一用 were，主句用 would + 原形。',
+    explanationZh: '与现在事实相反的虚拟条件句，正式语体中常用 were，主句用 would + 原形。',
     explanationEn: 'For present counterfactual conditionals, use "were" in the "if" clause.',
   },
   {
@@ -415,10 +418,10 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     hintEn: 'Subjunctive mood after "suggest" (advice).',
     answer: 'stop',
     acceptedAliases: ['should stop'],
-    distractors: ['stops', 'stopped', 'would stop'],
+    distractors: ['to stop', 'stopping', 'should stops'],
     focusLabelZh: 'suggest + (should) + 原形',
     focusLabelEn: 'Subjunctive after suggest',
-    explanationZh: 'suggest 表示“建议”时，从句谓语使用 (should) + 动词原形，不受主语 he 影响，故填 stop。',
+    explanationZh: 'suggest 表示“建议”时，从句谓语可使用 (should) + 动词原形，不受主语 he 影响，故填 stop。',
     explanationEn: '"Suggest" (recommend) triggers "(should) + base verb", so "stop" has no -s.',
   },
   {
@@ -428,14 +431,14 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     lessonSlug: 'inversion-rules',
     prompt: 'Never ___ I heard such an inspiring speech before.',
     fullTemplate: 'Never ___ I heard such an inspiring speech before.',
-    hintZh: '我以前从未听过如此鼓舞人心的演讲。（否定词前置部分倒装）',
-    hintEn: 'Partial inversion triggered by fronted "Never".',
+    hintZh: '用现在完成时强调到现在为止从未听过如此鼓舞人心的演讲。',
+    hintEn: 'Use the present perfect with fronted Never.',
     answer: 'have',
-    distractors: ['did', 'am', 'had'],
-    focusLabelZh: '否定词前置部分倒装',
+    distractors: ['did', 'am', 'has'],
+    focusLabelZh: '否定词前置与现在完成时',
     focusLabelEn: 'Negative Inversion',
-    explanationZh: '否定副词 Never 位于句首触发部分倒装；后面有过去分词 heard 及 before，原句为现在完成时，故提前助动词 have。',
-    explanationEn: 'Fronted "Never" requires partial inversion; "heard... before" indicates Present Perfect → "have".',
+    explanationZh: '否定副词 Never 位于句首触发部分倒装；本题要求现在完成时，I 搭配 have，故将 have 提到主语前。',
+    explanationEn: 'For the present perfect with I, move have before the subject after fronted Never.',
   },
   {
     id: 'q-cleft-who',
@@ -454,4 +457,18 @@ export const PRACTICE_BANK: PracticeBankItem[] = [
     explanationZh: '去掉 It was 与空格后句子仍完整（My mentor encouraged me...），被强调部分是人且作主语，用 who 或 that。',
     explanationEn: 'Removing "It was ... ___" leaves a full sentence; emphasizing a subject person takes "who" or "that".',
   },
+  ...LESSON_EXERCISES,
+];
+
+export const PRACTICE_BANK: PracticeBankItem[] = [
+  ...originalQuestions.map((q) => ({ ...q, level: COURSE_LEVELS.get(q.lessonSlug) ?? q.level })),
+  ...CONTRASTS.flatMap((unit) => unit.examples.map((example, i): PracticeBankItem => ({
+    id: 'q-' + unit.slug + '-' + i,
+    level: unit.level, topic: unit.topic, lessonSlug: unit.slug,
+    prompt: example.prompt, fullTemplate: example.prompt,
+    answer: example.answer, distractors: example.wrong, wordBank: true,
+    hintZh: unit.zh, hintEn: unit.en,
+    focusLabelZh: '例句 ' + (i ? 'B' : 'A'), focusLabelEn: 'Example ' + (i ? 'B' : 'A'),
+    explanationZh: example.zh, explanationEn: example.en,
+  }))),
 ];

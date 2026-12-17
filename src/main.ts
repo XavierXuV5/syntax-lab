@@ -1,16 +1,20 @@
 import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/stage.css';
+import './styles/review.css';
 
+import { CHAPTER_READING } from './data/course/reading';
+import { STAGES } from './data/course';
 import { ALL_LESSONS, CHAPTERS, findLesson, getSample } from './data/curriculum';
+import { chapterTitle, lessonTitle, localizeLesson } from './data/englishLessons';
 import { getTenseCell } from './data/tenses';
 import { UI_STRINGS } from './i18n';
 import { renderStageSvg } from './engine/stageRenderer';
+import { renderFinderResults } from './components/modals';
 import {
-  createPracticeQuestion,
-  isPracticeInputCorrect,
-  renderFinderResults,
-} from './components/modals';
+  createPracticeQuestion, isPracticeInputCorrect, questionPool, localizeQuestion,
+  loadProgress, recordResult, masteredCount, type ReviewMode,
+} from './practice';
 import {
   renderTenseMatrixPageHtml,
   type TenseFilterLevel,
@@ -43,6 +47,7 @@ import {
 } from './pwa/installGuide';
 import type { AiExtraContext } from './shared/aiTypes';
 import type { FormulaLine, GrammarLevel, GrammarTopic, Lang, Theme } from './types';
+import { readLocal, writeLocal } from './utils/storage';
 import { escapeHtml } from './utils/html';
 
 /* ==========================================================================
@@ -74,37 +79,17 @@ interface AppState {
 
 function loadCompleted(): Set<string> {
   try {
-    const raw = localStorage.getItem(STORAGE_PROGRESS);
-    if (!raw) return new Set();
-    return new Set(JSON.parse(raw) as string[]);
+    const saved = JSON.parse(readLocal(STORAGE_PROGRESS) ?? '[]');
+    if (!Array.isArray(saved)) return new Set();
+    return new Set(ALL_LESSONS.map((l) => l.slug).filter((slug) => saved.includes(slug)));
   } catch {
     return new Set();
   }
 }
 
-function saveCompleted(set: Set<string>): void {
-  try {
-    localStorage.setItem(STORAGE_PROGRESS, JSON.stringify(Array.from(set)));
-  } catch {
-    // ignore storage errors
-  }
-}
-
 function loadBestScore(): number {
-  try {
-    const raw = Number.parseInt(localStorage.getItem(STORAGE_BEST_SCORE) || '0', 10);
-    return Number.isFinite(raw) && raw > 0 ? raw : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function saveBestScore(score: number): void {
-  try {
-    localStorage.setItem(STORAGE_BEST_SCORE, String(score));
-  } catch {
-    // ignore storage errors
-  }
+  const score = Number.parseInt(readLocal(STORAGE_BEST_SCORE) ?? '0', 10);
+  return Number.isFinite(score) && score > 0 ? score : 0;
 }
 
 function parseHash(): { page: PageId; slug: string; stepIndex: number } {
@@ -123,7 +108,7 @@ function parseHash(): { page: PageId; slug: string; stepIndex: number } {
 
 const initialRoute = parseHash();
 const initialLessonInfo = findLesson(initialRoute.slug);
-const initialLang: Lang = localStorage.getItem(STORAGE_LANG) === 'en' ? 'en' : 'zh';
+const initialLang: Lang = readLocal(STORAGE_LANG) === 'en' ? 'en' : 'zh';
 
 const state: AppState = {
   activePage: initialRoute.page,
@@ -131,7 +116,7 @@ const state: AppState = {
   stepIndex: initialRoute.stepIndex,
   sampleId: initialLessonInfo.lesson.sampleIds[0],
   lang: initialLang,
-  theme: localStorage.getItem(STORAGE_THEME) === 'dark' ? 'dark' : 'light',
+  theme: readLocal(STORAGE_THEME) === 'dark' ? 'dark' : 'light',
   openChapters: new Set([initialLessonInfo.chapter.id]),
   completedSlugs: loadCompleted(),
   sidebarOpen: false,
@@ -145,6 +130,8 @@ const state: AppState = {
     mode: 'choice',
     levelFilter: 'all',
     topicFilter: 'all',
+    reviewMode: 'all',
+    progress: loadProgress(),
     question: createPracticeQuestion(initialLang),
     answered: null,
     isCorrect: false,
@@ -299,8 +286,10 @@ function speakEnglish(text: string, triggerBtn?: HTMLElement | null): void {
 const aiDrawer = createAiDrawerController(
   () => {
     let extraContext: AiExtraContext | undefined;
+    let linkedLesson: string | undefined;
     if (state.activePage === 'tenses') {
       const cell = getTenseCell(state.tenses.selectedTime, state.tenses.selectedAspect);
+      linkedLesson = cell.lessonSlug;
       extraContext = {
         tenseCoord: `${cell.nameZh} (${cell.nameEn})`,
         tenseFormula: cell.formula,
@@ -308,6 +297,7 @@ const aiDrawer = createAiDrawerController(
       };
     } else if (state.activePage === 'practice') {
       const q = state.practice.question;
+      linkedLesson = q.lessonSlug;
       extraContext = {
         level: q.level,
         questionPrompt: `${q.item.prompt} [${q.targetLabel}]`,
@@ -316,11 +306,12 @@ const aiDrawer = createAiDrawerController(
       };
     }
 
+    const lesson = linkedLesson ? findLesson(linkedLesson).lesson : undefined;
     return {
       page: state.activePage,
-      lessonSlug: state.lessonSlug,
-      stepIndex: state.stepIndex,
-      sampleId: state.sampleId,
+      lessonSlug: lesson?.slug ?? state.lessonSlug,
+      stepIndex: lesson ? 0 : state.stepIndex,
+      sampleId: lesson?.sampleIds[0] ?? state.sampleId,
       lang: state.lang,
       extraContext,
     };
@@ -394,14 +385,14 @@ function mountShell(): void {
           <div class="sidebar__head">
             <div class="sidebar__head-left">
               <span id="sidebarTitle">课程目录</span>
-              <span class="sidebar__count" id="sidebarCount">27 课</span>
+              <span class="sidebar__count" id="sidebarCount"></span>
             </div>
           </div>
           <div class="tree" id="sidebarTree"></div>
           <div class="progress-pill">
             <span id="progressLabel">学习进度</span>
             <div class="meter"><div class="meter__fill" id="progressFill"></div></div>
-            <span class="progress-pill__num" id="progressNum">0 / 27</span>
+            <span class="progress-pill__num" id="progressNum"></span>
           </div>
         </aside>
 
@@ -478,6 +469,8 @@ function mountShell(): void {
                     <div class="note__text" id="stepNoteText"></div>
                   </div>
                 </div>
+                <button type="button" class="btn" id="lessonPracticeBtn"></button>
+                <div id="chapterReading" class="chapter-reading"></div>
               </div>
             </div>
             <div class="step-card__nav">
@@ -616,18 +609,18 @@ function updateTopbarAndI18n(): void {
 }
 
 function renderSidebar(): void {
-  const t = UI_STRINGS[state.lang];
   const treeEl = document.getElementById('sidebarTree')!;
-  const levels: GrammarLevel[] = ['beginner', 'intermediate', 'advanced'];
+
 
   const htmlParts: string[] = [];
-  for (const lvl of levels) {
-    const lvlChapters = CHAPTERS.filter((c) => c.level === lvl);
+  for (const [index, stage] of STAGES.entries()) {
+    const lvl = stage.level;
+    const lvlChapters = CHAPTERS.filter((c) => c.stage === index);
     const lvlLessons = lvlChapters.flatMap((c) => c.lessons);
     const lvlDone = lvlLessons.filter((l) => state.completedSlugs.has(l.slug)).length;
     htmlParts.push(`
       <div class="level-group-head">
-        <span class="level-badge level-badge--${lvl}">${escapeHtml(t.levelLabel[lvl])}</span>
+        <span class="level-badge level-badge--${lvl}">${index + 1} · ${escapeHtml(stage[state.lang])}</span>
         <span class="level-group-head__ratio">${lvlDone}/${lvlLessons.length}</span>
       </div>
     `);
@@ -639,7 +632,7 @@ function renderSidebar(): void {
         <div class="chapter-group ${isOpen ? 'is-open' : ''}" data-chapter-id="${escapeHtml(ch.id)}">
           <button class="chapter-btn" type="button" data-toggle-chapter="${escapeHtml(ch.id)}">
             <span class="chapter-btn__chev">${ICONS.chevRight}</span>
-            <span class="chapter-btn__title">${escapeHtml(ch.number)}. ${escapeHtml(ch.title)}</span>
+            <span class="chapter-btn__title">${escapeHtml(ch.number)}. ${escapeHtml(chapterTitle(ch, state.lang))}</span>
             <span class="chapter-btn__ratio">${doneInChap}/${ch.lessons.length}</span>
           </button>
           <div class="tree__fold">
@@ -651,7 +644,7 @@ function renderSidebar(): void {
                   return `
                     <button class="lesson-link ${isActive ? 'is-active' : ''} ${isDone ? 'is-done' : ''}" type="button" data-select-lesson="${escapeHtml(l.slug)}">
                       <span class="lesson-link__icon">${isDone ? ICONS.checkCircle : ICONS.doc}</span>
-                      <span class="lesson-link__label">${escapeHtml(l.title)}</span>
+                      <span class="lesson-link__label">${escapeHtml(lessonTitle(l, state.lang))}</span>
                     </button>
                   `;
                 })
@@ -673,7 +666,7 @@ function renderSidebar(): void {
 }
 
 function renderStageOnly(opts: { animate?: boolean; replay?: boolean } = {}): void {
-  const { lesson } = findLesson(state.lessonSlug);
+  const lesson = localizeLesson(findLesson(state.lessonSlug).lesson, state.lang);
   const step = lesson.steps[state.stepIndex];
   const sample = getSample(state.sampleId);
   const stageState = step.buildStage(sample);
@@ -689,7 +682,8 @@ function renderStageOnly(opts: { animate?: boolean; replay?: boolean } = {}): vo
 
 function renderLesson(): void {
   const t = UI_STRINGS[state.lang];
-  const { chapter, lesson } = findLesson(state.lessonSlug);
+  const { chapter, lesson: original } = findLesson(state.lessonSlug);
+  const lesson = localizeLesson(original, state.lang);
   const step = lesson.steps[state.stepIndex];
   const sample = getSample(state.sampleId);
   const globalIdx = ALL_LESSONS.findIndex((l) => l.slug === lesson.slug);
@@ -701,7 +695,7 @@ function renderLesson(): void {
 
   document.getElementById('lessonTitle')!.textContent = lesson.title;
   document.getElementById('trailChapNum')!.textContent = `Ch${chapter.number}`;
-  document.getElementById('trailChapTitle')!.textContent = chapter.title;
+  document.getElementById('trailChapTitle')!.textContent = chapterTitle(chapter, state.lang);
   document.getElementById('trailLessonCount')!.textContent = t.lessonCounter(globalIdx + 1, ALL_LESSONS.length);
   document.getElementById('stairsWrap')!.innerHTML = renderStairsSvg(lessonNumInChap, chapter.lessons.length);
 
@@ -721,6 +715,18 @@ function renderLesson(): void {
   document.getElementById('stepsCounter')!.textContent = t.stepCounter(state.stepIndex + 1, lesson.steps.length);
   (document.getElementById('railPrevBtn') as HTMLButtonElement).disabled = state.stepIndex === 0;
   const atLastStep = state.stepIndex === lesson.steps.length - 1;
+  const reading = CHAPTER_READING[chapter.id] || [];
+  document.getElementById('chapterReading')!.innerHTML = [
+    state.lang === 'en' ? 'Chapter references' : '本章参考资料',
+    ...reading.map(({ name, publisher, url }) =>
+      `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${publisher} · ${escapeHtml(name)} ↗</a>`
+    ),
+  ].join(' ');
+  const count = questionPool({ mode: 'lesson', lessonSlug: lesson.slug }).length;
+  const mastered = masteredCount(state.practice.progress, lesson.slug);
+  document.getElementById('lessonPracticeBtn')!.textContent = state.lang === 'en'
+    ? `Practice this lesson · ${mastered}/${count} mastered`
+    : `本课练习 · 已掌握 ${mastered}/${count} 题`;
   (document.getElementById('railNextBtn') as HTMLButtonElement).disabled = atLastStep && globalIdx === ALL_LESSONS.length - 1;
 
   const railEl = document.getElementById('stepsRail')!;
@@ -770,7 +776,7 @@ function renderLesson(): void {
     nextLabel.textContent = `${t.nextPrefix}${lesson.steps[state.stepIndex + 1].shortLabel}`;
   } else if (globalIdx < ALL_LESSONS.length - 1) {
     nextBtn.disabled = false;
-    nextLabel.textContent = `${t.nextLessonPrefix}${ALL_LESSONS[globalIdx + 1].title}`;
+    nextLabel.textContent = `${t.nextLessonPrefix}${lessonTitle(ALL_LESSONS[globalIdx + 1], state.lang)}`;
   } else {
     nextBtn.disabled = true;
     nextLabel.textContent = t.courseComplete;
@@ -799,7 +805,7 @@ function renderLesson(): void {
 
   if (atLastStep && !state.completedSlugs.has(lesson.slug)) {
     state.completedSlugs.add(lesson.slug);
-    saveCompleted(state.completedSlugs);
+    writeLocal(STORAGE_PROGRESS, JSON.stringify([...state.completedSlugs]));
     renderSidebar();
   }
 }
@@ -825,7 +831,7 @@ function startChallengeTimer(): void {
       state.challenge.status = 'finished';
       if (state.challenge.score > state.challenge.best) {
         state.challenge.best = state.challenge.score;
-        saveBestScore(state.challenge.best);
+        writeLocal(STORAGE_BEST_SCORE, String(state.challenge.best));
       }
       stopChallengeTimer();
       renderChallengeView();
@@ -1002,6 +1008,7 @@ function openPwaModal(): void {
 
 function recordPracticeAttempt(userAnswer: string, isCorrect: boolean): void {
   const q = state.practice.question;
+  recordResult(state.practice.progress, q.item.id, isCorrect);
   state.practice.answered = userAnswer;
   state.practice.isCorrect = isCorrect;
   state.practice.total += 1;
@@ -1020,16 +1027,27 @@ function recordPracticeAttempt(userAnswer: string, isCorrect: boolean): void {
   });
   state.practice.history = state.practice.history.slice(0, 12);
   renderPracticeView();
+  aiDrawer.syncContext();
 }
 
-function nextPracticeQuestion(): void {
-  state.practice.question = createPracticeQuestion(state.lang, {
-    level: state.practice.levelFilter,
-    topic: state.practice.topicFilter,
-  });
-  state.practice.answered = null;
-  state.practice.isCorrect = false;
+function nextPracticeQuestion(mode: ReviewMode = state.practice.reviewMode, lessonSlug = state.practice.question.lessonSlug): void {
+  const p = state.practice;
+  const filters = {
+    level: p.levelFilter,
+    topic: p.topicFilter,
+    mode,
+    progress: p.progress,
+    lessonSlug,
+    excludeId: p.question.item.id,
+  };
+  if (mode !== 'all' && !questionPool(filters).length) filters.mode = 'all';
+  p.reviewMode = filters.mode;
+  p.question = createPracticeQuestion(state.lang, filters);
+  p.answered = null;
+  p.isCorrect = false;
+  if (state.activePage !== 'practice') return switchPage('practice');
   renderPracticeView();
+  aiDrawer.syncContext();
 }
 
 /* ==========================================================================
@@ -1085,14 +1103,10 @@ document.addEventListener('click', (e) => {
   const langOpt = target.closest<HTMLElement>('[data-set-lang]');
   if (langOpt) {
     state.lang = langOpt.dataset.setLang === 'en' ? 'en' : 'zh';
-    localStorage.setItem(STORAGE_LANG, state.lang);
+    writeLocal(STORAGE_LANG, state.lang);
     document.getElementById('langPopover')!.classList.remove('is-open');
-    // Refresh current question label localization cleanly
-    state.practice.question = createPracticeQuestion(state.lang, {
-      level: state.practice.levelFilter,
-      topic: state.practice.topicFilter,
-    });
-    state.practice.answered = null;
+    state.practice.question = localizeQuestion(state.practice.question, state.lang);
+    state.challenge.question = localizeQuestion(state.challenge.question, state.lang);
     renderActiveView();
     return;
   }
@@ -1100,7 +1114,7 @@ document.addEventListener('click', (e) => {
   if (target.closest('#themeBtn')) {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = state.theme;
-    localStorage.setItem(STORAGE_THEME, state.theme);
+    writeLocal(STORAGE_THEME, state.theme);
     syncMetaThemeColor();
     updateTopbarAndI18n();
     return;
@@ -1116,7 +1130,7 @@ document.addEventListener('click', (e) => {
     const step = lesson.steps[state.stepIndex];
     const prompt =
       state.lang === 'en'
-        ? `Please explain "${step.title}" in this step with a clear example.`
+        ? `Please explain "${localizeLesson(lesson, state.lang).steps[state.stepIndex].title}" in this step with a clear example.`
         : `请结合当前示例，用通俗易懂的方式帮我再讲一遍「${step.title}」。`;
     aiDrawer.open({ prompt });
     return;
@@ -1127,15 +1141,7 @@ document.addEventListener('click', (e) => {
       state.lang === 'en'
         ? `Why is "${q.answerText}" the right answer for "${q.item.prompt}"?`
         : `为什么这题「${q.item.prompt}」的正确答案是「${q.answerText}」？我填的是「${state.practice.answered ?? ''}」。`;
-    aiDrawer.open({
-      prompt,
-      extraContext: {
-        level: q.level,
-        questionPrompt: `${q.item.prompt} [${q.targetLabel}]`,
-        userAnswer: state.practice.answered ?? '',
-        correctAnswer: q.answerText,
-      },
-    });
+    aiDrawer.open({ prompt });
     return;
   }
 
@@ -1236,6 +1242,17 @@ document.addEventListener('click', (e) => {
   }
 
   // Practice Page
+  if (target.closest('#lessonPracticeBtn')) {
+    state.practice.levelFilter = 'all';
+    state.practice.topicFilter = 'all';
+    nextPracticeQuestion('lesson', state.lessonSlug);
+    return;
+  }
+  const review = target.closest<HTMLElement>('[data-review]');
+  if (review) {
+    nextPracticeQuestion(review.dataset.review as ReviewMode);
+    return;
+  }
   const practiceModeBtn = target.closest<HTMLElement>('[data-practice-mode]');
   if (practiceModeBtn) {
     state.practice.mode = practiceModeBtn.dataset.practiceMode as PracticeMode;
@@ -1245,7 +1262,9 @@ document.addEventListener('click', (e) => {
   const practiceLvlBtn = target.closest<HTMLElement>('[data-practice-level]');
   if (practiceLvlBtn) {
     state.practice.levelFilter = practiceLvlBtn.dataset.practiceLevel as GrammarLevel | 'all';
-    nextPracticeQuestion();
+    const p = state.practice;
+    if (!questionPool({ level: p.levelFilter, topic: p.topicFilter }).length) p.topicFilter = 'all';
+    nextPracticeQuestion('all');
     return;
   }
   const practiceOpt = target.closest<HTMLElement>('[data-practice-opt]');
@@ -1296,7 +1315,7 @@ document.addEventListener('click', (e) => {
       answerText: q.answerText,
       isCorrect,
     };
-    state.challenge.question = createPracticeQuestion(state.lang);
+    state.challenge.question = createPracticeQuestion(state.lang, { excludeId: q.item.id });
     renderChallengeView();
   }
 });
@@ -1305,7 +1324,7 @@ document.addEventListener('change', (e) => {
   const target = e.target as HTMLElement;
   if (target.id === 'practiceTopicSelect') {
     state.practice.topicFilter = (target as HTMLSelectElement).value as GrammarTopic | 'all';
-    nextPracticeQuestion();
+    nextPracticeQuestion('all');
   }
 });
 

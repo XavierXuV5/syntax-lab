@@ -1,7 +1,7 @@
 import { UI_STRINGS } from '../i18n';
 import type { GrammarLevel, GrammarTopic, Lang } from '../types';
 import { escapeHtml } from '../utils/html';
-import type { PracticeQuestion } from './modals';
+import { masteredCount, questionPool, type PracticeQuestion, type Progress, type ReviewMode } from '../practice';
 
 export type PracticeMode = 'choice' | 'input';
 
@@ -14,6 +14,8 @@ export interface PracticeHistoryItem {
 
 export interface PracticeViewState {
   mode: PracticeMode;
+  reviewMode: ReviewMode;
+  progress: Progress;
   levelFilter: GrammarLevel | 'all';
   topicFilter: GrammarTopic | 'all';
   question: PracticeQuestion;
@@ -44,6 +46,14 @@ export function renderPracticePageHtml(
   const isDone = view.answered !== null;
   const accuracy = view.total > 0 ? Math.round((view.correct / view.total) * 100) : 0;
 
+  const filters = { level: view.levelFilter, topic: view.topicFilter, progress: view.progress };
+  const mistakes = questionPool({ ...filters, mode: 'mistakes' }).length;
+  const due = questionPool({ ...filters, mode: 'due' }).length;
+  const finished = (view.reviewMode === 'mistakes' && !mistakes) || (view.reviewMode === 'due' && !due);
+  const en = lang === 'en';
+  const lessons = questionPool({ mode: 'lesson', lessonSlug: q.lessonSlug });
+  const mastered = masteredCount(view.progress);
+  const total = questionPool().length;
   const levels: Array<{ id: GrammarLevel | 'all'; label: string }> = [
     { id: 'all', label: t.practiceLevelAll },
     { id: 'beginner', label: t.levelLabel.beginner },
@@ -59,6 +69,7 @@ export function renderPracticePageHtml(
     'clause',
     'nonfinite',
     'subjunctive',
+    'writing',
   ];
 
   return `
@@ -83,7 +94,7 @@ export function renderPracticePageHtml(
             ${topics
               .map((tp) => {
                 const label = tp === 'all' ? t.practiceTopicAll : t.practiceTopicLabel[tp];
-                return `<option value="${tp}" ${view.topicFilter === tp ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+                return `<option value="${tp}" ${questionPool({ level: view.levelFilter, topic: tp }).length ? '' : 'disabled'} ${view.topicFilter === tp ? 'selected' : ''}>${escapeHtml(label)}</option>`;
               })
               .join('')}
           </select>
@@ -98,6 +109,15 @@ export function renderPracticePageHtml(
         </div>
       </div>
 
+      <div class="review-toolbar">
+        <div class="seg-group">
+          <button type="button" data-review="all" class="seg-btn ${view.reviewMode === 'all' ? 'is-active' : ''}">${en ? 'Practice' : '常规练习'}</button>
+          <button type="button" data-review="mistakes" class="seg-btn ${view.reviewMode === 'mistakes' ? 'is-active' : ''}" ${mistakes ? '' : 'disabled'}>${en ? 'Mistakes' : '错题本'} · ${mistakes}</button>
+          <button type="button" data-review="due" class="seg-btn ${view.reviewMode === 'due' ? 'is-active' : ''}" ${due ? '' : 'disabled'}>${en ? 'Due' : '到期复习'} · ${due}</button>
+        </div>
+        ${view.reviewMode === 'lesson' ? `<span>${en ? 'Lesson practice' : '本课练习'} · ${lessons.length} ${en ? 'questions' : '题'}</span>` : ''}
+        ${finished ? `<strong role="status">${en ? 'Review complete' : '本轮复习完成'}</strong>` : ''}
+      </div>
       <div class="practice-layout">
         <section class="card practice-main-card">
           <div class="practice-topbar">
@@ -130,10 +150,11 @@ export function renderPracticePageHtml(
                 .join('')}
             </div>`
               : `
+            ${q.item.wordBank ? `<div class="practice-meta">${en ? 'Type a choice from this word bank' : '请从词库中选一项输入'} · ${q.options.map(escapeHtml).join(' / ')}</div>` : ''}
             <form class="practice-input-form" id="practiceInputForm">
               <input
                 class="practice-input ${isDone ? (view.isCorrect ? 'is-correct' : 'is-wrong') : ''}"
-                id="practiceAnswerInput"
+                id="practiceAnswerInput" maxlength="160"
                 type="text"
                 value="${escapeHtml(view.answered ?? '')}"
                 placeholder="${escapeHtml(t.practicePlaceholder)}"
@@ -167,7 +188,7 @@ export function renderPracticePageHtml(
                   <span>${escapeHtml(t.practiceReviewBtn)}</span>
                 </button>
                 <button class="btn btn--primary" type="button" id="practiceNextBtn" style="flex:0 0 auto;">
-                  <span>${escapeHtml(t.practiceNext)}</span>
+                  <span>${finished ? (en ? 'Back to practice' : '回到常规练习') : escapeHtml(t.practiceNext)}</span>
                 </button>
               </div>
             </div>`
@@ -194,6 +215,15 @@ export function renderPracticePageHtml(
                 <span class="practice-kpi__val">${view.bestStreak}</span>
               </div>
             </div>
+          </section>
+
+          <section class="card practice-stats-card">
+            <div class="card__head">
+              <h2 class="card__title">${en ? 'Mastered questions' : '已掌握题目'}</h2>
+              <strong>${mastered} / ${total}</strong>
+            </div>
+            <progress class="mastery-bar" value="${mastered}" max="${total}" aria-label="${en ? 'Mastery' : '掌握度'}"></progress>
+            <div class="review-note">${en ? 'Answer a question correctly twice in a row to master it. Review after 1, 3, 7, 14 and 30 days.' : '每题连续答对两次记为掌握。答对后按 1、3、7、14、30 天的间隔复习。'}</div>
           </section>
 
           <section class="card practice-history-card">

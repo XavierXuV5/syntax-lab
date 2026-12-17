@@ -132,6 +132,7 @@ export interface UiStrings {
   aiAccessCodePlaceholder: string;
   aiAccessCodeSave: string;
   aiAccessCodeInvalid: string;
+  aiRateLimited: string;
   aiErrorGeneric: string;
   aiContextBadge: (chapterNum: string, lessonTitle: string, sampleTitle: string) => string;
 }
@@ -147,7 +148,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     searchPlaceholder: '搜索语法点、时态、从句或例句...',
     sidebarTitle: '课程目录',
     lessonsCount: (n) => `${n} 课`,
-    progressLabel: '学习进度',
+    progressLabel: '已读课程',
     lessonCounter: (cur, total) => `第 ${cur}/${total} 课`,
     levelLabel: {
       beginner: '初级',
@@ -171,8 +172,8 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     finderEmpty: '没有找到匹配的语法课程或例句。',
     finderSteps: (n) => `${n} 步`,
     finderKbdHint: '↑↓ 选择 · Enter 跳转 · Esc 关闭',
-    tenseTitle: '英语 16 时态纵横矩阵',
-    tenseSub: '纵轴为时间（Time） · 横轴为体（Aspect） · 点击单元格查看结构公式、时间轴与发音',
+    tenseTitle: '英语时间与体 · 16 格对照',
+    tenseSub: '四种时间视角 × 四组常用形式。时间词是线索，具体用法取决于语境。',
     tenseCornerX: '体 Aspect →',
     tenseCornerY: '↓ 时间 Time',
     tenseFormulaLabel: '核心结构公式',
@@ -188,6 +189,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     practiceLevelAll: '全部等级',
     practiceTopicAll: '全部专题',
     practiceTopicLabel: {
+      writing: '阅读与写作',
       foundation: '词法与基础句式',
       tense: '时态系统',
       voice: '被动与情态',
@@ -280,6 +282,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     aiAccessCodePlaceholder: '请输入站长设置的 AI 访问口令',
     aiAccessCodeSave: '确认',
     aiAccessCodeInvalid: '访问口令无效，请重新输入。',
+    aiRateLimited: '提问次数已达上限，请稍后再试。',
     aiErrorGeneric: 'AI 服务暂时不可用，请稍后重试。',
     aiContextBadge: (chapterNum, lessonTitle, sampleTitle) => `${chapterNum} · ${lessonTitle} · ${sampleTitle}`,
   },
@@ -293,7 +296,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     searchPlaceholder: 'Search lessons, tenses, clauses...',
     sidebarTitle: 'Curriculum',
     lessonsCount: (n) => `${n} lessons`,
-    progressLabel: 'Progress',
+    progressLabel: 'Lessons read',
     lessonCounter: (cur, total) => `Lesson ${cur}/${total}`,
     levelLabel: {
       beginner: 'Beginner',
@@ -317,8 +320,8 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     finderEmpty: 'No matching lessons or examples found.',
     finderSteps: (n) => `${n} steps`,
     finderKbdHint: '↑↓ Select · Enter Open · Esc Close',
-    tenseTitle: '16 English Tenses Matrix (4×4)',
-    tenseSub: 'Vertical: Time · Horizontal: Aspect · Click any cell for structure, timeline & audio',
+    tenseTitle: 'Time and aspect (4×4)',
+    tenseSub: 'Four time perspectives and four patterns. Time expressions are clues, not rules.',
     tenseCornerX: 'Aspect →',
     tenseCornerY: '↓ Time',
     tenseFormulaLabel: 'Core Structure',
@@ -334,6 +337,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     practiceLevelAll: 'All Levels',
     practiceTopicAll: 'All Topics',
     practiceTopicLabel: {
+      writing: 'Reading and writing',
       foundation: 'Foundations & Word Order',
       tense: 'Tense System',
       voice: 'Passive & Modals',
@@ -426,6 +430,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     aiAccessCodePlaceholder: 'Enter the site access code',
     aiAccessCodeSave: 'Unlock',
     aiAccessCodeInvalid: 'Invalid access code. Please try again.',
+    aiRateLimited: 'Too many requests. Please try again in a minute.',
     aiErrorGeneric: 'AI service is temporarily unavailable. Please try again later.',
     aiContextBadge: (chapterNum, lessonTitle, sampleTitle) => `${chapterNum} · ${lessonTitle} · ${sampleTitle}`,
   },

@@ -10,6 +10,7 @@
     "build:selfhost": "bun run build && bun run build:server",
     "preview": "vite preview",
     "test": "bun test",
+    "test:integration": "bun run build:selfhost && node tests/integration.mjs",
     "typecheck:server": "tsc -p tsconfig.server.json --noEmit",
     "start:standalone": "node dist-server/standalone.mjs"
   },
